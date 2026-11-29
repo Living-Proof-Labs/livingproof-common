@@ -18,7 +18,7 @@ jobs:
     if: github.ref == 'refs/heads/main' || github.base_ref == 'main'
     permissions:
       contents: read
-    uses: Living-Proof-Labs/collaboration-guidelines/.github/workflows/semantic-release-candidate.yml@v9.10.5
+    uses: Living-Proof-Labs/collaboration-guidelines/.github/workflows/semantic-release-candidate.yml@v9.10.6
     with:
       replay-tag: ${{ inputs.release_tag || '' }}
   verify:
@@ -139,7 +139,7 @@ jobs:
       needs.documentation.outputs.manual-seal != ''
     permissions:
       contents: write
-    uses: Living-Proof-Labs/collaboration-guidelines/.github/workflows/semantic-release.yml@v9.10.5
+    uses: Living-Proof-Labs/collaboration-guidelines/.github/workflows/semantic-release.yml@v9.10.6
     with:
       draft-release: true
       expected-version: ${{ needs.version.outputs.version }}
