@@ -15,7 +15,11 @@ permissions:
   contents: read
 jobs:
   version:
-    if: github.ref == 'refs/heads/main' || github.base_ref == 'main'
+    # No forecast on a main push (releases.md L174-180): the release resolves the version.
+    # Pull requests into main and the workflow_dispatch retry of an existing tag still plan here.
+    if: >-
+      (github.event_name == 'pull_request' && github.base_ref == 'main') ||
+      (github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch')
     permissions:
       contents: read
     uses: Living-Proof-Labs/collaboration-guidelines/.github/workflows/semantic-release-candidate.yml@v9.12.0
@@ -126,31 +130,24 @@ jobs:
           path: dist/
           retention-days: 30
   release:
-    needs: [verify, documentation, version]
+    # Release-first (#60): verification (tests and the browser-tested development manual)
+    # gates the release; the released manual is built and sealed after it.
+    needs: [verify, documentation]
     if: >-
       github.event_name == 'push' && github.ref == 'refs/heads/main' &&
-      needs.version.outputs.version != '' &&
-      needs.version.outputs.version == needs.version.outputs.semver-version &&
-      needs.version.outputs.version == needs.version.outputs.pep440-version &&
-      needs.version.outputs.git-tag == format('v{0}', needs.version.outputs.version) &&
-      needs.version.outputs.commit == github.sha &&
-      needs.version.outputs.run-id == github.run_id &&
-      needs.version.outputs.run-attempt == github.run_attempt &&
-      needs.documentation.outputs.manual-seal != ''
+      needs.verify.result == 'success' && needs.documentation.result == 'success'
     permissions:
       contents: write
     uses: Living-Proof-Labs/collaboration-guidelines/.github/workflows/semantic-release.yml@v9.12.0
     with:
       draft-release: true
-      expected-version: ${{ needs.version.outputs.version }}
-      expected-commit: ${{ needs.version.outputs.commit }}
   publish:
-    needs: [release, version]
+    needs: release
     if: >-
       github.event_name == 'push' && github.ref == 'refs/heads/main' &&
       needs.release.outputs.draft-created == 'true' &&
-      needs.release.outputs.version == needs.version.outputs.version &&
-      needs.release.outputs.git-tag == needs.version.outputs.git-tag &&
+      needs.release.outputs.version != '' &&
+      needs.release.outputs.git-tag == format('v{0}', needs.release.outputs.version) &&
       needs.release.outputs.commit == github.sha
     runs-on: ubuntu-24.04
     permissions:
@@ -302,14 +299,17 @@ jobs:
     if: >-
       !cancelled() && github.ref == 'refs/heads/main' &&
       needs.verify.result == 'success' && needs.documentation.result == 'success' &&
-      needs.documentation.outputs.manual-seal != '' &&
-      needs.version.result == 'success' && needs.version.outputs.commit == github.sha &&
-      needs.version.outputs.run-id == github.run_id &&
-      needs.version.outputs.run-attempt == github.run_attempt &&
       ((github.event_name == 'push' && needs.release.result == 'success' &&
-        needs.publish.result == 'success' && needs.release.outputs.draft-created == 'true') ||
+        needs.publish.result == 'success' && needs.release.outputs.draft-created == 'true' &&
+        needs.release.outputs.version != '' &&
+        needs.release.outputs.git-tag == format('v{0}', needs.release.outputs.version) &&
+        needs.release.outputs.commit == github.sha) ||
        (github.event_name == 'workflow_dispatch' && inputs.release_tag != '' &&
-        needs.release.result == 'skipped' && needs.publish.result == 'skipped'))
+        needs.release.result == 'skipped' && needs.publish.result == 'skipped' &&
+        needs.documentation.outputs.manual-seal != '' &&
+        needs.version.result == 'success' && needs.version.outputs.commit == github.sha &&
+        needs.version.outputs.run-id == github.run_id &&
+        needs.version.outputs.run-attempt == github.run_attempt))
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -322,9 +322,10 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     env:
-      MANUAL_VERSION: ${{ needs.version.outputs.semver-version }}
-      MANUAL_WHEEL_VERSION: ${{ needs.version.outputs.pep440-version }}
-      MANUAL_RELEASE_TAG: ${{ needs.release.outputs.git-tag || inputs.release_tag }}
+      # A main push takes its identity only from the release; the replay from its plan.
+      MANUAL_VERSION: ${{ github.event_name == 'push' && needs.release.outputs.version || needs.version.outputs.semver-version }}
+      MANUAL_WHEEL_VERSION: ${{ github.event_name == 'push' && needs.release.outputs.version || needs.version.outputs.pep440-version }}
+      MANUAL_RELEASE_TAG: ${{ github.event_name == 'push' && needs.release.outputs.git-tag || inputs.release_tag }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
