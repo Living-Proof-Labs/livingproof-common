@@ -94,10 +94,20 @@ def test_retry_is_delivery_only_and_publication_retains_asset_order():
     assert "github.event_name == 'push'" in jobs["publish"]["if"]
     steps = jobs["publish"]["steps"]
     commands = [step.get("run", "") for step in steps]
-    upload = next(i for i, line in enumerate(commands) if "gh release upload" in line)
-    finish = next(i for i, line in enumerate(commands) if "gh release edit" in line)
-    assert "dist/*.whl dist/*.tar.gz dist/*.deb dist/SHA256SUMS" in commands[upload]
-    assert commands.index("task package") < commands.index("task smoke") < upload < finish
+    publish = next(
+        i
+        for i, step in enumerate(steps)
+        if str(step.get("uses", "")).startswith(
+            "Living-Proof-Labs/collaboration-guidelines/.github/actions/publish-draft-release@"
+        )
+    )
+    assert steps[publish]["with"]["assets"].split() == [
+        "dist/*.whl",
+        "dist/*.tar.gz",
+        "dist/*.deb",
+        "dist/SHA256SUMS",
+    ]
+    assert commands.index("task package") < commands.index("task smoke") < publish
     deploy = jobs["deploy-documentation"]
     assert "github.event_name == 'workflow_dispatch'" in deploy["if"]
     assert "needs.release.result == 'skipped'" in deploy["if"]
