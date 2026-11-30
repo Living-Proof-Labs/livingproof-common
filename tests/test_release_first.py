@@ -71,6 +71,7 @@ def test_verification_gates_the_release_without_a_forecast():
     release = jobs()["release"]
     assert needs(release) == {"verify", "documentation"}
     assert release["if"] == (
+        "!cancelled() && "
         "github.event_name == 'push' && github.ref == 'refs/heads/main' && "
         "needs.verify.result == 'success' && needs.documentation.result == 'success'"
     )
