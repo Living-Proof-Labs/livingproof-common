@@ -18,7 +18,7 @@ jobs:
     if: github.ref == 'refs/heads/main' || github.base_ref == 'main'
     permissions:
       contents: read
-    uses: Living-Proof-Labs/collaboration-guidelines/.github/workflows/semantic-release-candidate.yml@v9.10.11
+    uses: Living-Proof-Labs/collaboration-guidelines/.github/workflows/semantic-release-candidate.yml@v9.11.0
     with:
       replay-tag: ${{ inputs.release_tag || '' }}
   verify:
@@ -139,7 +139,7 @@ jobs:
       needs.documentation.outputs.manual-seal != ''
     permissions:
       contents: write
-    uses: Living-Proof-Labs/collaboration-guidelines/.github/workflows/semantic-release.yml@v9.10.11
+    uses: Living-Proof-Labs/collaboration-guidelines/.github/workflows/semantic-release.yml@v9.11.0
     with:
       draft-release: true
       expected-version: ${{ needs.version.outputs.version }}
@@ -187,14 +187,15 @@ jobs:
           name: release-packages-${{ github.run_attempt }}
           path: dist/
           retention-days: 30
-      - name: Attach all assets before publication
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$RELEASE_TAG" dist/*.whl dist/*.tar.gz dist/*.deb dist/SHA256SUMS
-      - name: Publish tested draft
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release edit "$RELEASE_TAG" --draft=false
+      - name: Attach all assets, publish draft release, and verify public downloads
+        uses: Living-Proof-Labs/collaboration-guidelines/.github/actions/publish-draft-release@v9.11.0
+        with:
+          tag: ${{ needs.release.outputs.git-tag }}
+          assets: |
+            dist/*.whl
+            dist/*.tar.gz
+            dist/*.deb
+            dist/SHA256SUMS
   documentation:
     needs: [verify, version]
     if: ${{ !cancelled() && needs.verify.result == 'success' }}
