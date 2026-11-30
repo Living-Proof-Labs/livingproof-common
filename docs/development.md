@@ -43,5 +43,7 @@ using apt. No apt repository is introduced.
 
 Release automation uses [collaboration-guidelines v7.8.2](https://github.com/Living-Proof-Labs/collaboration-guidelines/blob/v7.8.2/.github/workflows/semantic-release.yml), assembles a draft
 release only after verified main, tests installed packages and attaches artifacts
-before publication. The engineering lead may merge once required checks pass on the exact head revision and verification evidence is recorded. Consumers update their pins through tested pull requests; plugin management
+before publication. Main is release-first: a push runs no version forecast;
+tests and the browser-tested development manual gate `release`, and the Pages manual
+is built and sealed afterwards from the release's version, tag and commit only. The engineering lead may merge once required checks pass on the exact head revision and verification evidence is recorded. Consumers update their pins through tested pull requests; plugin management
 stays with the Living Proof command home.

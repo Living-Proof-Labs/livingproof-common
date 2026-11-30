@@ -88,8 +88,9 @@ def test_retry_is_delivery_only_and_publication_retains_asset_order():
     jobs = yaml.safe_load((root / ".github/workflows/verify.yml").read_text())["jobs"]
     writer = jobs["release"]
     assert writer["with"]["draft-release"] is True
-    assert writer["with"]["expected-version"] == "${{ needs.version.outputs.version }}"
-    assert "needs.documentation.outputs.manual-seal" in writer["if"]
+    # Release-first (#60): no deprecated expected-* inputs and no forecast-sealed manual.
+    assert "expected-version" not in writer["with"]
+    assert "needs.documentation.result == 'success'" in writer["if"]
     assert "github.event_name == 'push'" in writer["if"]
     assert "github.event_name == 'push'" in jobs["publish"]["if"]
     steps = jobs["publish"]["steps"]
