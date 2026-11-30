@@ -145,3 +145,35 @@ def test_the_deploy_steps_read_identity_only_through_the_release_bound_env():
     seal = next(s for s in deploy["steps"] if "manual_release.py seal" in s.get("run", ""))
     assert 'seal "$MANUAL_VERSION" "$MANUAL_WHEEL_VERSION"' in seal["run"]
     assert '"$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" release' in seal["run"]
+
+
+STATUS_FUNCTIONS = ("!cancelled()", "always()", "failure()")
+
+
+def ancestors(all_jobs, name, seen=None):
+    seen = set() if seen is None else seen
+    for parent in needs(all_jobs[name]):
+        if parent not in seen:
+            seen.add(parent)
+            ancestors(all_jobs, parent, seen)
+    return seen
+
+
+def test_jobs_downstream_of_a_skippable_job_carry_a_status_function():
+    # A job whose `if` has no status function gets an implicit success(), which is
+    # false when any ancestor was skipped. With `version` skipped on a main push, that
+    # silently skipped release, publish and deploy (run 46416152957, #60).
+    all_jobs = jobs()
+    for name, job in all_jobs.items():
+        skippable = sorted(a for a in ancestors(all_jobs, name) if "if" in all_jobs[a])
+        if not skippable:
+            continue
+        condition = str(job.get("if", ""))
+        assert any(fn in condition for fn in STATUS_FUNCTIONS), (name, skippable)
+
+
+def test_the_release_path_still_stops_after_a_real_failure():
+    all_jobs = jobs()
+    assert "needs.verify.result == 'success'" in all_jobs["release"]["if"]
+    assert "needs.documentation.result == 'success'" in all_jobs["release"]["if"]
+    assert "needs.release.result == 'success'" in all_jobs["publish"]["if"]
