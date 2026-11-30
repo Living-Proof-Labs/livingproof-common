@@ -16,7 +16,8 @@
 # own sources and only gain the retries and timeouts.
 #
 # LPL_APT_SOURCES_DIR, LPL_OS_RELEASE and LPL_APT_ARCH exist for
-# tests/test_apt_resilience.py.
+# tests/test_apt_resilience.py. LPL_APT_UPDATE_TIMEOUT (seconds, default 120)
+# bounds each update attempt.
 set -eu
 
 if [ "$#" -eq 0 ]; then
@@ -39,9 +40,13 @@ fi
 
 apt_options="-o Acquire::Retries=3 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20"
 
+# A silently dropped connection can keep one `apt-get update` waiting for hours,
+# because apt's per-connection timeout applies to every address, retry and index
+# file (livingproof-common PR 63, run 46431292274). Bound each update attempt so
+# the script moves on to the next mirror.
 attempt() {
   # shellcheck disable=SC2086 # apt_options is deliberately split into words.
-  apt-get $apt_options update --error-on=any &&
+  timeout "${LPL_APT_UPDATE_TIMEOUT:-120}" apt-get $apt_options update --error-on=any &&
     DEBIAN_FRONTEND=noninteractive apt-get $apt_options install -y "$@"
 }
 

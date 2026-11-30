@@ -35,6 +35,9 @@ jobs:
       matrix:
         runner: [ubuntu-24.04, ubuntu-24.04-arm]
     runs-on: ${{ matrix.runner }}
+    # Normal runs take 1.5-2.5 minutes; a hung step must not hold the job for
+    # GitHub's 6-hour default (PR 63 run 46431292274 hung 77 minutes in apt).
+    timeout-minutes: 20
     env:
       MANUAL_VERSION: ${{ needs.version.outputs.semver-version }}
       MANUAL_WHEEL_VERSION: ${{ needs.version.outputs.pep440-version }}
