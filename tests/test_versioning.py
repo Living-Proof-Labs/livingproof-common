@@ -1,4 +1,5 @@
 """Real Git repositories and artifact provenance, independent of caller checkout."""
+
 import json
 import os
 import shutil
@@ -8,9 +9,14 @@ import pytest
 
 from livingproof_common.versioning import (
     Consumer,
-    PROVENANCE, branch_slug, build_provenance as build, current_version as current, display,
+    PROVENANCE,
+    branch_slug,
+    build_provenance as build,
+    current_version as current,
+    display,
     read_provenance as read,
-    source_identity as identity, unknown,
+    source_identity as identity,
+    unknown,
 )
 
 
@@ -26,8 +32,13 @@ def current_version(package):
 
 
 def build_provenance(root, version):
-    return build(root, version, Consumer("livingproof-capability-report",
-                                        root / "src/livingproof_capability_report", ORIGINS))
+    return build(
+        root,
+        version,
+        Consumer(
+            "livingproof-capability-report", root / "src/livingproof_capability_report", ORIGINS
+        ),
+    )
 
 
 def read_provenance(path):
@@ -36,9 +47,15 @@ def read_provenance(path):
 
 def git(root, *args):
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-    env.update(GIT_AUTHOR_NAME="Fixture", GIT_AUTHOR_EMAIL="fixture@example.invalid",
-               GIT_COMMITTER_NAME="Fixture", GIT_COMMITTER_EMAIL="fixture@example.invalid")
-    return subprocess.check_output(["git", "-c", "commit.gpgsign=false", "-C", str(root), *args], text=True, env=env).strip()
+    env.update(
+        GIT_AUTHOR_NAME="Fixture",
+        GIT_AUTHOR_EMAIL="fixture@example.invalid",
+        GIT_COMMITTER_NAME="Fixture",
+        GIT_COMMITTER_EMAIL="fixture@example.invalid",
+    )
+    return subprocess.check_output(
+        ["git", "-c", "commit.gpgsign=false", "-C", str(root), *args], text=True, env=env
+    ).strip()
 
 
 @pytest.fixture
@@ -64,7 +81,7 @@ def ahead(root):
     git(root, "commit", "-m", "ahead")
 
 
-@pytest.mark.scenario('Release and development identity')
+@pytest.mark.scenario("Release and development identity")
 def test_clean_release_and_branch_ahead(repository):
     """Given a clean tagged consumer checkout.
     When the consumer adds a commit and publishes an approved tracking ref.
@@ -76,8 +93,13 @@ def test_clean_release_and_branch_ahead(repository):
     identity = source_identity(repository)
     assert identity["distance"] == 1
     assert identity["branch"] == "local"  # No publication of private local names.
-    git(repository, "remote", "add", "origin",
-        "https://github.com/Living-Proof-Labs/livingproof-capability-report.git")
+    git(
+        repository,
+        "remote",
+        "add",
+        "origin",
+        "https://github.com/Living-Proof-Labs/livingproof-capability-report.git",
+    )
     git(repository, "update-ref", "refs/remotes/origin/fix/visible-example", "HEAD")
     identity = source_identity(repository)
     assert identity["branch"] == branch_slug("fix/visible-example")
@@ -87,7 +109,7 @@ def test_clean_release_and_branch_ahead(repository):
 
 
 @pytest.mark.parametrize("change", ["tracked", "staged", "untracked"])
-@pytest.mark.scenario('Live dirty checkout')
+@pytest.mark.scenario("Live dirty checkout")
 def test_live_dirty_state_without_reinstall(repository, change):
     """Given an editable consumer at a clean release.
     When a tracked, staged, or untracked file changes.
@@ -105,7 +127,7 @@ def test_live_dirty_state_without_reinstall(repository, change):
     assert source == "checkout"
 
 
-@pytest.mark.scenario('Private branch protection')
+@pytest.mark.scenario("Private branch protection")
 def test_detached_and_private_origin_do_not_expose_branch(repository):
     """Given a consumer with a private origin and a tracking ref.
     When identity is requested on a branch and detached HEAD.
@@ -166,7 +188,8 @@ def test_installed_provenance_survives_no_git(repository, tmp_path, monkeypatch)
     assert origin == "recorded-build"
     assert source_identity(repository) is None
     assert current_version(repository / "src/livingproof_capability_report")[2] == (
-        "checkout-unavailable")
+        "checkout-unavailable"
+    )
 
 
 def test_source_archive_preserves_snapshot_and_build_is_deterministic(repository, tmp_path):
@@ -216,11 +239,16 @@ def test_edited_pyproject_still_reports_live_dirty_identity(repository, change):
     assert identity.endswith(".dirty")
 
 
-
 @pytest.mark.parametrize("annotated", [False, True])
-@pytest.mark.parametrize("competing_tag", [
-    "v1.1.0-rc.1", "v1.1.0+build.1", "v01.1.0", "v1\u0661.1.0",
-])
+@pytest.mark.parametrize(
+    "competing_tag",
+    [
+        "v1.1.0-rc.1",
+        "v1.1.0+build.1",
+        "v01.1.0",
+        "v1\u0661.1.0",
+    ],
+)
 def test_nonrelease_tags_cannot_hide_older_valid_release(repository, annotated, competing_tag):
     git(repository, "tag", "-d", "v1.4.0")
     git(repository, "tag", "v1.0.0")
@@ -246,37 +274,41 @@ def test_only_prerelease_tags_remain_explicitly_untagged(repository):
     assert identity["base_version"] is None
     assert display(identity).startswith("0.0.0-dev.untagged.1+")
 
+
 def test_consumer_snapshots_are_bound_to_distribution(repository, tmp_path):
-    package = tmp_path / 'installed/tool'
+    package = tmp_path / "installed/tool"
     package.mkdir(parents=True)
-    snapshot = build_provenance(repository, '1.4.0')
+    snapshot = build_provenance(repository, "1.4.0")
     (package / PROVENANCE).write_text(json.dumps(snapshot))
-    assert current(Consumer('other-tool', package))[2] == 'unavailable'
-    assert current(Consumer('livingproof-capability-report', package))[0] == '1.4.0'
+    assert current(Consumer("other-tool", package))[2] == "unavailable"
+    assert current(Consumer("livingproof-capability-report", package))[0] == "1.4.0"
 
 
 def test_two_consumers_use_their_own_repository(repository, tmp_path, monkeypatch):
-    other = tmp_path / 'root-tool'
-    package = other / 'src/livingproof'
+    other = tmp_path / "root-tool"
+    package = other / "src/livingproof"
     package.mkdir(parents=True)
-    (package / '__init__.py').write_text('')
-    git(other, 'init', '-b', 'main')
-    git(other, 'add', '.')
-    git(other, 'commit', '-m', 'root fixture')
-    git(other, 'tag', 'v9.0.0')
+    (package / "__init__.py").write_text("")
+    git(other, "init", "-b", "main")
+    git(other, "add", ".")
+    git(other, "commit", "-m", "root fixture")
+    git(other, "tag", "v9.0.0")
     monkeypatch.chdir(repository)
-    assert current(Consumer('livingproof', package))[0] == '9.0.0'
-    assert current_version(repository / 'src/livingproof_capability_report')[0] == '1.4.0'
+    assert current(Consumer("livingproof", package))[0] == "9.0.0"
+    assert current_version(repository / "src/livingproof_capability_report")[0] == "1.4.0"
     monkeypatch.chdir(other)
-    assert current_version(repository / 'src/livingproof_capability_report')[0] == '1.4.0'
+    assert current_version(repository / "src/livingproof_capability_report")[0] == "1.4.0"
 
 
 def test_common_distribution_metadata_never_identifies_consumer(repository, monkeypatch):
     from importlib import metadata
+
     seen = []
+
     def lookup(name):
         seen.append(name)
         raise metadata.PackageNotFoundError(name)
-    monkeypatch.setattr(metadata, 'version', lookup)
-    assert current_version(repository / 'src/livingproof_capability_report')[0] == '1.4.0'
-    assert seen == ['livingproof-capability-report']
+
+    monkeypatch.setattr(metadata, "version", lookup)
+    assert current_version(repository / "src/livingproof_capability_report")[0] == "1.4.0"
+    assert seen == ["livingproof-capability-report"]

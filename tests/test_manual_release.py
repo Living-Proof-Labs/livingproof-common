@@ -1,4 +1,5 @@
 """Release delivery must be bound to the tested commit and immutable wheel."""
+
 import json
 import zipfile
 from pathlib import Path
@@ -17,20 +18,44 @@ WHEEL = f"livingproof_common-{VERSION}-py3-none-any.whl"
 @pytest.fixture
 def publication(tmp_path):
     wheel = tmp_path / WHEEL
-    record = {"distribution": "livingproof-common", "package_version": VERSION,
-              "identity": {"commit": COMMIT, "base_version": VERSION, "distance": 0,
-                           "state": "clean", "history": "tagged"}}
+    record = {
+        "distribution": "livingproof-common",
+        "package_version": VERSION,
+        "identity": {
+            "commit": COMMIT,
+            "base_version": VERSION,
+            "distance": 0,
+            "state": "clean",
+            "history": "tagged",
+        },
+    }
     with zipfile.ZipFile(wheel, "w") as archive:
         archive.writestr("livingproof_common/_build_provenance.json", json.dumps(record))
     sums = tmp_path / "SHA256SUMS"
     sums.write_text(f"{digest(wheel)}  {WHEEL}\n")
-    assets = [{"name": name, "state": "uploaded",
-               "digest": f"sha256:{digest(tmp_path / name)}"
-               if name in {WHEEL, sums.name} else "unused"}
-              for name in (WHEEL, sums.name, f"livingproof_common-{VERSION}.tar.gz",
-                           f"python3-livingproof-common_{VERSION}_all.deb")]
-    release = {"tag_name": TAG, "draft": False, "prerelease": False, "immutable": True,
-               "published_at": "2026-11-22T00:00:00Z", "assets": assets}
+    assets = [
+        {
+            "name": name,
+            "state": "uploaded",
+            "digest": f"sha256:{digest(tmp_path / name)}"
+            if name in {WHEEL, sums.name}
+            else "unused",
+        }
+        for name in (
+            WHEEL,
+            sums.name,
+            f"livingproof_common-{VERSION}.tar.gz",
+            f"python3-livingproof-common_{VERSION}_all.deb",
+        )
+    ]
+    release = {
+        "tag_name": TAG,
+        "draft": False,
+        "prerelease": False,
+        "immutable": True,
+        "published_at": "2026-11-22T00:00:00Z",
+        "assets": assets,
+    }
     (tmp_path / "release.json").write_text(json.dumps(release))
     return tmp_path, release
 
@@ -40,10 +65,17 @@ def test_exact_immutable_publish_returns_only_the_released_wheel(publication):
     assert released_wheel(directory, TAG, VERSION, COMMIT) == directory / WHEEL
 
 
-@pytest.mark.parametrize("field,value", [
-    ("tag_name", "v1.0.30"), ("draft", True), ("prerelease", True),
-    ("immutable", False), ("published_at", None), ("assets", []),
-])
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("tag_name", "v1.0.30"),
+        ("draft", True),
+        ("prerelease", True),
+        ("immutable", False),
+        ("published_at", None),
+        ("assets", []),
+    ],
+)
 def test_failed_missing_or_mismatched_release_never_uses_a_wheel(publication, field, value):
     directory, release = publication
     release[field] = value
@@ -70,9 +102,19 @@ def test_reject_mutated_published_assets(publication, file):
 def test_manual_seal_binds_every_rendered_byte_and_job_identity(tmp_path):
     index = tmp_path / "index.html"
     index.write_text("verified")
-    (tmp_path / "build.json").write_text(json.dumps(
-        {"manual_version": VERSION, "package_version": VERSION, "source_commit": COMMIT,
-         "run_id": "9", "run_attempt": "2", "channel": "candidate", "source_dirty": False}))
+    (tmp_path / "build.json").write_text(
+        json.dumps(
+            {
+                "manual_version": VERSION,
+                "package_version": VERSION,
+                "source_commit": COMMIT,
+                "run_id": "9",
+                "run_attempt": "2",
+                "channel": "candidate",
+                "source_dirty": False,
+            }
+        )
+    )
     arguments = (tmp_path, VERSION, VERSION, COMMIT, "9", "2", "candidate")
     original = manual_seal(*arguments)
     index.write_text("different")
