@@ -93,7 +93,14 @@ def run(
         **(extra or {}),
     }
     result = subprocess.run(
-        ["sh", str(SCRIPT), *args], env=env, capture_output=True, text=True, check=False
+        ["sh", str(SCRIPT), *args],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+        # A hung apt attempt must fail the test, not hang it.
+        timeout=60,
+        start_new_session=True,
     )
     calls = [line.split(" | ") for line in log.read_text().splitlines()]
     after = (sources_dir / name).read_text()
@@ -245,3 +252,42 @@ def test_the_copied_script_matches_its_capability_report_source_header():
         "#!/bin/sh\n# Install apt packages without depending on one Ubuntu mirror"
     )
     assert "set -eu" in text
+
+
+HANGING_STUB = STUB.replace(
+    'case "$uris" in *"$host"*) echo "E: Failed to fetch from $host" >&2; exit 100;; esac',
+    'case "$uris" in *"$host"*) exec sleep 600;; esac',
+)
+
+
+def test_a_silently_dropped_archive_cannot_stall_the_fallback(tmp_path):
+    """PR 63 run 46431292274: in ubuntu:24.04, `apt-get update` against an archive whose
+    connections were silently dropped printed `Ign:6 ... noble InRelease` at 13:45:39Z and
+    never returned (cancelled at 15:02:39Z). Each update attempt must be time-bounded so
+    the script moves on to the next mirror."""
+    import time
+
+    assert HANGING_STUB != STUB
+    started = time.monotonic()
+    result, calls, after, _ = run(
+        tmp_path,
+        os_release=UBUNTU_RELEASE,
+        sources=UBUNTU_AMD64_SOURCES,
+        arch="amd64",
+        down=["archive.ubuntu.com", "security.ubuntu.com"],
+        stub_text=HANGING_STUB,
+        extra={"LPL_APT_UPDATE_TIMEOUT": "2"},
+    )
+    elapsed = time.monotonic() - started
+    assert result.returncode == 0, result.stderr
+    assert elapsed < 30, elapsed
+    # The stub's "archive.ubuntu.com" also matches azure.archive.ubuntu.com, so both the
+    # image's sources and the first fallback hang; the script must reach the next mirror.
+    assert len(updates(calls)) == 3
+    assert "mirrors.edge.kernel.org" in updates(calls)[-1]
+    assert after == UBUNTU_AMD64_SOURCES
+
+
+def test_every_update_attempt_has_a_default_time_bound():
+    text = SCRIPT.read_text()
+    assert re.search(r'timeout "\$\{LPL_APT_UPDATE_TIMEOUT:-[1-9][0-9]*\}" apt-get', text)

@@ -7,6 +7,7 @@ versioned artifact on `main` depends on `release` and receives its `version`,
 `git-tag`, and `commit` outputs. L174-180: no forecast on a normal main push;
 pull requests and the workflow_dispatch replay still plan a version.
 """
+
 import json
 from pathlib import Path
 
@@ -111,7 +112,7 @@ def test_the_push_deploy_takes_its_identity_only_from_the_release():
 
 def test_the_replay_still_deploys_only_an_existing_tag_from_its_plan():
     deploy = jobs()["deploy-documentation"]
-    replay = deploy["if"][deploy["if"].index("(github.event_name == 'workflow_dispatch'"):]
+    replay = deploy["if"][deploy["if"].index("(github.event_name == 'workflow_dispatch'") :]
     for term in (
         "inputs.release_tag != ''",
         "needs.release.result == 'skipped'",
@@ -140,7 +141,7 @@ def test_the_deploy_steps_read_identity_only_through_the_release_bound_env():
         'test "$MANUAL_RELEASE_TAG" = "v$MANUAL_VERSION"',
         'test "$(git rev-parse --verify "refs/tags/${MANUAL_RELEASE_TAG}^{commit}")" = "$GITHUB_SHA"',
         'info["immutable"] is True',
-        'livingproof_common-${MANUAL_VERSION}-py3-none-any.whl',
+        "livingproof_common-${MANUAL_VERSION}-py3-none-any.whl",
     ):
         assert term in download["run"], term
     seal = next(s for s in deploy["steps"] if "manual_release.py seal" in s.get("run", ""))

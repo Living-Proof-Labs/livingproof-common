@@ -27,10 +27,25 @@ USES = re.compile(
 )
 PRESET = re.compile(rf"^github>{REPO}:renovate-preset#(?P<ref>.+)$")
 SHARED_RELEASE_INPUTS = {"dry-run", "draft-release", "expected-version", "expected-commit"}
-SHARED_RELEASE_OUTPUTS = {"draft-created", "published", "version", "git-tag", "commit", "release-url"}
+SHARED_RELEASE_OUTPUTS = {
+    "draft-created",
+    "published",
+    "version",
+    "git-tag",
+    "commit",
+    "release-url",
+}
 CANDIDATE_INPUTS = {"replay-tag"}
-CANDIDATE_OUTPUTS = {"semver-version", "pep440-version", "debian-version", "version",
-                     "git-tag", "commit", "run-id", "run-attempt"}
+CANDIDATE_OUTPUTS = {
+    "semver-version",
+    "pep440-version",
+    "debian-version",
+    "version",
+    "git-tag",
+    "commit",
+    "run-id",
+    "run-attempt",
+}
 INTERFACES = {
     "semantic-release.yml": (SHARED_RELEASE_INPUTS, SHARED_RELEASE_OUTPUTS, "write"),
     "semantic-release-candidate.yml": (CANDIDATE_INPUTS, CANDIDATE_OUTPUTS, "read"),
