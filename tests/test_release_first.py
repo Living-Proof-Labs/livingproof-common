@@ -1,0 +1,99 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Release-first on main (#60): the push-path manual deploy uses only the release outputs.
+
+collaboration-guidelines docs/releases.md L99-103: verification gates `release`,
+`release` tags `main` first, and every job that builds, packages, or deploys a
+versioned artifact on `main` depends on `release` and receives its `version`,
+`git-tag`, and `commit` outputs. L174-180: no forecast on a normal main push;
+pull requests and the workflow_dispatch replay still plan a version.
+"""
+import json
+from pathlib import Path
+
+import yaml
+
+WORKFLOW = Path(__file__).resolve().parents[1] / ".github" / "workflows" / "verify.yml"
+PUBLISHED_AT_THIS_COMMIT = (
+    "needs.release.outputs.version != ''",
+    "needs.release.outputs.git-tag == format('v{0}', needs.release.outputs.version)",
+    "needs.release.outputs.commit == github.sha",
+)
+
+
+def jobs():
+    return yaml.safe_load(WORKFLOW.read_text())["jobs"]
+
+
+def needs(job):
+    value = job.get("needs", [])
+    return {value} if isinstance(value, str) else set(value)
+
+
+def push_branch(condition):
+    """The `github.event_name == 'push'` alternative of a deploy condition."""
+    start = condition.index("(github.event_name == 'push'")
+    return condition[start : condition.index("||", start)]
+
+
+def test_no_forecast_runs_on_a_main_push():
+    assert jobs()["version"]["if"] == (
+        "(github.event_name == 'pull_request' && github.base_ref == 'main') || "
+        "(github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch')"
+    )
+
+
+def test_verification_gates_the_release_without_a_forecast():
+    release = jobs()["release"]
+    assert needs(release) == {"verify", "documentation"}
+    assert release["if"] == (
+        "github.event_name == 'push' && github.ref == 'refs/heads/main' && "
+        "needs.verify.result == 'success' && needs.documentation.result == 'success'"
+    )
+    assert "needs.version" not in json.dumps(release)
+    assert release["with"] == {"draft-release": True}
+
+
+def test_publish_packages_only_the_release_at_this_commit():
+    publish = jobs()["publish"]
+    assert needs(publish) == {"release"}
+    assert "needs.version" not in json.dumps(publish)
+    assert "needs.release.outputs.draft-created == 'true'" in publish["if"]
+    for term in PUBLISHED_AT_THIS_COMMIT:
+        assert term in publish["if"]
+
+
+def test_the_push_deploy_takes_its_identity_only_from_the_release():
+    deploy = jobs()["deploy-documentation"]
+    assert {"release", "publish"} <= needs(deploy)
+    push = push_branch(deploy["if"])
+    for term in PUBLISHED_AT_THIS_COMMIT + (
+        "needs.release.result == 'success'",
+        "needs.publish.result == 'success'",
+        "needs.release.outputs.draft-created == 'true'",
+    ):
+        assert term in push
+    assert "needs.version" not in push
+    assert deploy["env"] == {
+        "MANUAL_VERSION": "${{ github.event_name == 'push' && needs.release.outputs.version "
+        "|| needs.version.outputs.semver-version }}",
+        "MANUAL_WHEEL_VERSION": "${{ github.event_name == 'push' && needs.release.outputs.version "
+        "|| needs.version.outputs.pep440-version }}",
+        "MANUAL_RELEASE_TAG": "${{ github.event_name == 'push' && needs.release.outputs.git-tag "
+        "|| inputs.release_tag }}",
+    }
+
+
+def test_the_replay_still_deploys_only_an_existing_tag_from_its_plan():
+    deploy = jobs()["deploy-documentation"]
+    replay = deploy["if"][deploy["if"].index("(github.event_name == 'workflow_dispatch'"):]
+    for term in (
+        "inputs.release_tag != ''",
+        "needs.release.result == 'skipped'",
+        "needs.publish.result == 'skipped'",
+        "needs.documentation.outputs.manual-seal != ''",
+        "needs.version.result == 'success'",
+        "needs.version.outputs.commit == github.sha",
+        "needs.version.outputs.run-id == github.run_id",
+        "needs.version.outputs.run-attempt == github.run_attempt",
+    ):
+        assert term in replay
