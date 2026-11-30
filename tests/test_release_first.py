@@ -122,3 +122,26 @@ def test_the_replay_still_deploys_only_an_existing_tag_from_its_plan():
         "needs.version.outputs.run-attempt == github.run_attempt",
     ):
         assert term in replay
+
+
+def test_the_deploy_steps_read_identity_only_through_the_release_bound_env():
+    """Vera (#60, criterion 2): no deploy step reads the forecast directly; the wheel
+    download and the production seal use only MANUAL_* (release outputs on a push), and
+    the download still requires the exact immutable published tag at github.sha."""
+    deploy = jobs()["deploy-documentation"]
+    for step in deploy["steps"]:
+        text = json.dumps(step)
+        for forecast in forecast_jobs():
+            assert f"needs.{forecast}." not in text, step.get("name", step.get("uses"))
+    download = next(s for s in deploy["steps"] if "gh release download" in s.get("run", ""))
+    for term in (
+        'test "$MANUAL_WHEEL_VERSION" = "$MANUAL_VERSION"',
+        'test "$MANUAL_RELEASE_TAG" = "v$MANUAL_VERSION"',
+        'test "$(git rev-parse --verify "refs/tags/${MANUAL_RELEASE_TAG}^{commit}")" = "$GITHUB_SHA"',
+        'info["immutable"] is True',
+        'livingproof_common-${MANUAL_VERSION}-py3-none-any.whl',
+    ):
+        assert term in download["run"], term
+    seal = next(s for s in deploy["steps"] if "manual_release.py seal" in s.get("run", ""))
+    assert 'seal "$MANUAL_VERSION" "$MANUAL_WHEEL_VERSION"' in seal["run"]
+    assert '"$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" release' in seal["run"]
