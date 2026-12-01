@@ -1,0 +1,66 @@
+# SPDX-License-Identifier: Apache-2.0
+name: Publish first Common release to PyPI
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: common-first-pypi-release
+  cancel-in-progress: false
+jobs:
+  prepare:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Download reviewed immutable release without rebuilding
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p release-input pypi-dist
+          gh api repos/Living-Proof-Labs/livingproof-common/releases/tags/v1.0.51 > release-input/release.json
+          gh api repos/Living-Proof-Labs/livingproof-common/git/ref/tags/v1.0.51 > tag.json
+          gh release download v1.0.51 --repo Living-Proof-Labs/livingproof-common --pattern '*.whl' --pattern '*.tar.gz' --pattern SHA256SUMS --dir release-input
+          python tools/check_pypi_release.py release-input release-input/release.json tag.json
+          cp release-input/*.whl release-input/*.tar.gz pypi-dist/
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+        with:
+          version: '0.13.10'
+      - name: Check distribution metadata and clean installed library
+        run: |
+          uvx --from twine==6.2.0 twine check --strict pypi-dist/*
+          uv venv "$RUNNER_TEMP/common-pypi-smoke"
+          uv pip install --python "$RUNNER_TEMP/common-pypi-smoke/bin/python" --no-index pypi-dist/*.whl
+          cd "$RUNNER_TEMP"
+          "$RUNNER_TEMP/common-pypi-smoke/bin/python" -c 'import importlib.metadata as m; from livingproof_common.versioning import display; assert m.version("livingproof-common") == "1.0.51"; assert callable(display)'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: reviewed-pypi-distributions
+          path: pypi-dist/
+          if-no-files-found: error
+          retention-days: 14
+  publish:
+    needs: prepare
+    if: github.ref == 'refs/heads/main' && needs.prepare.result == 'success'
+    runs-on: ubuntu-24.04
+    environment:
+      name: pypi
+      url: https://pypi.org/project/livingproof-common/1.0.51/
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: reviewed-pypi-distributions
+          path: pypi-dist/
+      - name: Recheck transferred bytes before publication
+        run: |
+          test "$(find pypi-dist -type f | wc -l)" -eq 2
+          echo "7730a8993eaef465c3c301e2f32411e9ebadfc2c31d9f74cec03d9722b51aed1  pypi-dist/livingproof_common-1.0.51-py3-none-any.whl" | sha256sum --check --strict
+          echo "365664906f1503e0a9504a2a394d9350b00c7ab64406c518efe0437a0193c6e2  pypi-dist/livingproof_common-1.0.51.tar.gz" | sha256sum --check --strict
+      - name: Publish the tested bytes through Trusted Publishing
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          packages-dir: pypi-dist/
