@@ -7,7 +7,9 @@ handoff confirms the exact successful run attempt and asset publication job.
 It queues the existing `publish-pypi.yml` workflow on protected `main` using
 the repository's short-lived GitHub job token. No manual dispatch or PyPI
 secret is required. Only stable releases after 1.0.53 are eligible; this does
-not backfill prior GitHub releases or republish Common 1.0.51.
+not backfill prior GitHub releases or republish Common 1.0.51. A main release
+already running when the relay is enabled is also ineligible if its tagged
+source did not include the relay.
 
 The receiver independently checks the upstream run attempt and the tag's
 source commit. It stages the original wheel and source archive by checking

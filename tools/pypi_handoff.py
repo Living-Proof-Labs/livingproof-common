@@ -109,11 +109,17 @@ def resolve_tag(sha, command=git):
     return tag
 
 
+def source_enrolled(sha, command=git):
+    # A pre-enrollment main run can finish after this receiver reaches main.
+    # Only release sources that already carried the relay may trigger publication.
+    return command("ls-tree", "--name-only", sha, "--", RELAY) == RELAY
+
+
 def discover(run_id, attempt, sha, repo_id, request=api, command=git):
     if not verify_publisher(run_id, attempt, sha, repo_id, request):
         return ""
     tag = resolve_tag(sha, command)
-    return tag if eligible(tag) else ""
+    return tag if eligible(tag) and source_enrolled(sha, command) else ""
 
 
 def authenticate(relay_id, tag, sha, repo_id, request=api, command=git):
@@ -138,6 +144,7 @@ def authenticate(relay_id, tag, sha, repo_id, request=api, command=git):
         "GitHub publication was skipped for the claimed release",
     )
     require(resolve_tag(sha, command) == tag, "Dispatch names the wrong release tag")
+    require(source_enrolled(sha, command), "Release source predates the automatic PyPI relay")
 
 
 def main():
