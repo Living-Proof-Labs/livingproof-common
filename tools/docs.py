@@ -21,6 +21,7 @@ OUTPUT = ROOT / 'artifacts/docs'
 SOURCES = {'README.md': 'index.md', 'docs/usage.md': 'usage.md',
            'docs/verification.md': 'verification.md', '.github/PAGES.md': 'pages.md',
            'docs/search.md': 'search.md', 'docs/development.md': 'development.md',
+           'docs/pypi-publication.md': 'pypi-publication.md',
            'docs/contributing.md': 'contributing.md', 'docs/license.md': 'license.md'}
 REPOSITORY = 'https://github.com/Living-Proof-Labs/livingproof-common'
 GUIDELINES = 'v7.8.2'

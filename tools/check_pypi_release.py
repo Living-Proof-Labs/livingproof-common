@@ -1,48 +1,66 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Validate the exact first PyPI release; never build or upload distributions."""
-import hashlib
+"""Stage the exact immutable Common wheel and source archive; never rebuild or publish."""
+
 import json
+import os
 from pathlib import Path
+import shutil
 import sys
+import tarfile
+from zipfile import ZipFile
 
-from manual_release import released_wheel
-
-TAG = "v1.0.51"
-COMMIT = "296612f5249fbe6688a3ec1eaecef6738d77cdbd"
-FILES = {
-    "livingproof_common-1.0.51-py3-none-any.whl":
-        "7730a8993eaef465c3c301e2f32411e9ebadfc2c31d9f74cec03d9722b51aed1",
-    "livingproof_common-1.0.51.tar.gz":
-        "365664906f1503e0a9504a2a394d9350b00c7ab64406c518efe0437a0193c6e2",
-}
+from manual_release import digest, released_wheel
+from pypi_handoff import REPO, SHA, eligible, require
 
 
-def check(directory, release, ref):
-    if (release.get("tag_name") != TAG or release.get("immutable") is not True
-            or release.get("draft") is not False or release.get("prerelease") is not False
-            or not release.get("published_at")
-            or release.get("html_url") !=
-            f"https://github.com/Living-Proof-Labs/livingproof-common/releases/tag/{TAG}"):
-        raise ValueError("Expected the reviewed immutable stable Common release")
-    if ref.get("object") != {"type": "commit", "sha": COMMIT,
-                            "url": f"https://api.github.com/repos/Living-Proof-Labs/"
-                                   f"livingproof-common/git/commits/{COMMIT}"}:
-        raise ValueError("Release tag does not identify the reviewed commit")
-    directory = Path(directory)
-    if {p.name for p in directory.iterdir()} != set(FILES) | {"release.json", "SHA256SUMS"}:
-        raise ValueError("Release inputs must contain only the reviewed distributions and verification metadata")
-    assets = {a["name"]: a for a in release["assets"]}
-    for name, digest in FILES.items():
-        path = directory / name
-        if path.is_symlink() or not path.is_file():
-            raise ValueError("Distribution must be a regular file")
-        if hashlib.sha256(path.read_bytes()).hexdigest() != digest:
-            raise ValueError("Distribution checksum mismatch")
-        if assets.get(name, {}).get("digest") != f"sha256:{digest}":
-            raise ValueError("Release asset digest mismatch")
-    released_wheel(directory, TAG, TAG[1:], COMMIT)
+def check(directory, tag, commit):
+    """Return the original Python distributions and their authenticated hashes."""
+    version = tag.removeprefix("v")
+    source_name = f"livingproof_common-{version}.tar.gz"
+    wheel_name = f"livingproof_common-{version}-py3-none-any.whl"
+    names = {wheel_name, source_name, "release.json", "SHA256SUMS"}
+    require({path.name for path in directory.iterdir()} == names, "Unexpected release inputs")
+    require(all(path.is_file() and not path.is_symlink() for path in directory.iterdir()),
+            "Release inputs must all be regular files")
+    release = json.loads((directory / "release.json").read_text())
+    require(release.get("html_url") == f"https://github.com/{REPO}/releases/tag/{tag}",
+            "Expected a release from this repository")
+    wheel = released_wheel(directory, tag, version, commit)
+    source = directory / source_name
+    (asset,) = [item for item in release["assets"]
+                if item["name"] == source_name and item["state"] == "uploaded"]
+    source_hash = digest(source)
+    manifest = (directory / "SHA256SUMS").read_text().splitlines()
+    lines = [line for line in manifest if line.split()[-1:] == [source_name]]
+    require(lines == [f"{source_hash}  {source_name}"]
+            and asset["digest"] == f"sha256:{source_hash}",
+            "Source archive digest does not match the release and checksum manifest")
+
+    # Compare the original sdist's embedded source record to its authenticated wheel.
+    provenance = "livingproof_common/_build_provenance.json"
+    member_name = f"livingproof_common-{version}/src/{provenance}"
+    with tarfile.open(source, "r:gz") as archive:
+        (member,) = [item for item in archive.getmembers() if item.name == member_name]
+        require(member.isfile() and member.size <= 65536, "Invalid source provenance member")
+        with archive.extractfile(member) as stream:
+            source_record = json.load(stream)
+    with ZipFile(wheel) as archive:
+        wheel_record = json.loads(archive.read(provenance))
+    require(source_record == wheel_record, "Source provenance does not match the released wheel")
+    return {wheel: digest(wheel), source: source_hash}
+
+
+def stage(directory, output, tag, commit):
+    require(eligible(tag) and SHA.fullmatch(commit), "Only new stable Common releases are eligible")
+    files = check(directory, tag, commit)
+    output.mkdir()
+    for path in files:
+        shutil.copyfile(path, output / path.name)
+    return "".join(f"{sha}  {path.name}\n" for path, sha in files.items())
 
 
 if __name__ == "__main__":
-    check(sys.argv[1], json.loads(Path(sys.argv[2]).read_text()),
-          json.loads(Path(sys.argv[3]).read_text()))
+    checksums = stage(Path(sys.argv[1]), Path(sys.argv[2]), os.environ["TAG"],
+                      os.environ["SOURCE_SHA"])
+    with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+        output.write(f"checksums<<COMMON_PYPI_SUMS\n{checksums}COMMON_PYPI_SUMS\n")

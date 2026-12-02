@@ -36,7 +36,8 @@ Linux amd64 and arm64 are CI targets; macOS/Windows host behavior is unverified.
 `VERSION=1.0.0 task package` builds a wheel, source distribution, and
 `python3-livingproof-common_1.0.0_all.deb` with SHA256SUMS. VERSION controls package
 metadata only; build identity still describes the actual checkout. There is no
-executable, runtime application container or PyPI publication in this change.
+executable or runtime application container. See [PyPI publication](pypi-publication.md) for the
+Python distribution workflow.
 Install the release wheel with pip/uv; Debian consumers depend on
 `python3-livingproof-common` and install its downloaded `.deb` alongside theirs
 using apt. No apt repository is introduced.
