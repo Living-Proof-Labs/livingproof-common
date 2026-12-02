@@ -171,3 +171,27 @@ def test_automatic_release_handoff_and_job_permissions():
     assert upload["with"] == {"packages-dir": "pypi-dist/"}
     assert not any({"continue-on-error", "if", "run"} & step.keys()
                    for step in publish["steps"])
+
+
+
+def test_uploader_metadata_check_runs_only_after_exact_staging_and_before_install_checks():
+    receiver = workflow("publish-pypi.yml")
+    prepare = receiver["jobs"]["prepare"]
+    action = (
+        "Living-Proof-Labs/collaboration-guidelines/.github/actions/"
+        "check-pypi-metadata@75fd9fa12193002657426e4dcd61611e1efa41f5"
+    )
+    steps = prepare["steps"]
+    (check,) = [i for i, step in enumerate(steps) if step.get("uses") == action]
+    (stage,) = [i for i, step in enumerate(steps) if step.get("id") == "stage"]
+    (install,) = [i for i, step in enumerate(steps) if "uv --no-config pip check" in step.get("run", "")]
+    (retain,) = [i for i, step in enumerate(steps) if step.get("id") == "retain"]
+    assert stage < check < install < retain
+    assert steps[check]["with"] == {"packages-dir": "pypi-dist/"}
+    assert prepare["permissions"] == {"actions": "read", "contents": "read"}
+    assert "environment" not in prepare
+    assert not any("twine" in step.get("run", "") for step in steps)
+    assert not any(
+        "check-pypi-metadata@" in step.get("uses", "")
+        for step in receiver["jobs"]["publish"]["steps"]
+    )
