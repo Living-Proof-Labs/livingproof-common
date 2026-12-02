@@ -6,8 +6,8 @@ and relevant procedures at that exact tag. Resolved adoption commit:
 
 Local additions: this is an Apache-2.0 library, without a CLI or plugin manager.
 Keep consumer identity explicit. Do not inspect caller working directories or
-expose unapproved branch names. Use Rivet for GitHub writes. The engineering
-lead (Rivet) may merge once required checks pass on the exact head revision
+expose unapproved branch names. Use an authorized GitHub identity for GitHub
+writes. The engineering lead may merge once required checks pass on the exact head revision
 and verification evidence is recorded. Protections come from required checks,
 rulesets, and automated tests, not a human approval gate. No credential or
 global settings changes. Run host `task setup` then `task verify`; inside the

@@ -26,7 +26,8 @@ Debian consumers can download `python3-livingproof-common_1.0.1_all.deb` and
 `SHA256SUMS` from the [same release](https://github.com/Living-Proof-Labs/livingproof-common/releases/tag/v1.0.1),
 verify `sha256sum --check --ignore-missing SHA256SUMS`, and install with
 `sudo apt install ./python3-livingproof-common_1.0.1_all.deb` in their managed
-environment. No apt repository or PyPI publication is provided.
+environment. No apt repository is provided. Python users can install
+`livingproof-common` from [PyPI](https://pypi.org/project/livingproof-common/).
 
 ## Consumer contract
 
