@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-FROM ghcr.io/living-proof-labs/livingproof:2.2.20-development@sha256:cbb4193861a4f2d2a6bb7c73a218d8c4bd75791823eb09cd80e09689bfa6420c AS development
+FROM ghcr.io/living-proof-labs/livingproof:2.2.21-development@sha256:5f2b7a35c9165321a6bdb9362f90f149587c05437db45ad69183b6e032699b05 AS development
 # Use Common's editable environment and cache, not Living Proof's.
 # Compose may run with the mounted checkout owner's UID rather than vscode.
 USER root
