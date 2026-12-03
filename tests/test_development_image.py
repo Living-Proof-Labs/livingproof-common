@@ -21,7 +21,7 @@ def test_tooling_uses_one_pinned_shared_development_stage():
     assert re.findall(r"^FROM ", development, re.MULTILINE) == ["FROM "]
     assert "apt-get" not in development
     assert "useradd" not in development
-    assert development.rstrip().endswith("USER vscode")
+    assert re.findall(r"^USER (.+)$", development, re.MULTILINE) == ["root", "vscode"]
     assert "/opt/livingproof-dev" not in development
     assert "/opt/common-venv/bin:" in development
     assert "playwright install-deps chromium" in documentation
