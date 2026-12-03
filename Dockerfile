@@ -1,28 +1,13 @@
-# Installed package only; no source checkout, Task or runtime network requirement.
-ARG PYTHON_IMAGE=python:3.12.12-slim-bookworm
-FROM ${PYTHON_IMAGE} AS python-base
-
-FROM ghcr.io/astral-sh/uv:0.12.23 AS uv-tools
-
-FROM python-base AS development
-COPY --from=uv-tools /uv /uvx /usr/local/bin/
-ARG TASK_VERSION=3.54.0
-RUN apt-get update && apt-get install -y --no-install-recommends bash ca-certificates curl git dpkg-dev && rm -rf /var/lib/apt/lists/*
-RUN --mount=type=secret,id=ca,required=false set -eu; \
-    if [ -f /run/secrets/ca ]; then export CURL_CA_BUNDLE=/run/secrets/ca; fi; \
-    arch="$(dpkg --print-architecture)"; \
-    mkdir /tmp/task; cd /tmp/task; \
-    curl -fsSLO "https://github.com/go-task/task/releases/download/v${TASK_VERSION}/task_linux_${arch}.tar.gz"; \
-    curl -fsSLO "https://github.com/go-task/task/releases/download/v${TASK_VERSION}/task_checksums.txt"; \
-    sha256sum --ignore-missing -c task_checksums.txt; \
-    tar -xzf "task_linux_${arch}.tar.gz" task; \
-    install task /usr/local/bin/task; rm -rf /tmp/task
-RUN useradd --create-home --uid 1000 --shell /bin/bash vscode
-ENV UV_PROJECT_ENVIRONMENT=/opt/common-venv UV_CACHE_DIR=/opt/common-cache
-WORKDIR /workspace/common
+# SPDX-License-Identifier: Apache-2.0
+FROM ghcr.io/living-proof-labs/livingproof:2.2.20-development@sha256:cbb4193861a4f2d2a6bb7c73a218d8c4bd75791823eb09cd80e09689bfa6420c AS development
+# Use Common's editable environment and cache, not Living Proof's.
+# Compose may run with the mounted checkout owner's UID rather than vscode.
+USER root
 RUN mkdir -p /opt/common-venv /opt/common-cache && chmod 1777 /opt/common-venv /opt/common-cache
+ENV UV_PROJECT_ENVIRONMENT=/opt/common-venv UV_CACHE_DIR=/opt/common-cache
+ENV PATH="/opt/common-venv/bin:/usr/local/bin:/usr/local/sbin:/usr/sbin:/usr/bin:/sbin:/bin"
+WORKDIR /workspace/common
 USER vscode
-CMD ["sleep", "infinity"]
 
 
 # Browser system libraries are development-only; the common library remains pure Python.
