@@ -135,19 +135,20 @@ def test_retry_is_delivery_only_and_publication_retains_asset_order():
     assert "github.event_name == 'push'" in writer["if"]
     assert "github.event_name == 'push'" in jobs["publish"]["if"]
     steps = jobs["publish"]["steps"]
-    commands = [step.get("run", "") for step in steps]
     publish = next(
-        i
-        for i, step in enumerate(steps)
+        step for step in steps
         if str(step.get("uses", "")).startswith(
             "Living-Proof-Labs/collaboration-guidelines/.github/actions/publish-draft-release@"
         )
     )
-    *required, optional = steps[publish]["with"]["assets"].splitlines()
+    *required, optional = publish["with"]["assets"].splitlines()
     assert required == ["dist/*.whl", "dist/*.tar.gz", "dist/SHA256SUMS"]
-    assert "steps.debian.outcome == 'success'" in optional
-    assert "python3-livingproof-common_{0}_all.deb" in optional
-    assert commands.index("task package:python") < commands.index("task smoke:python") < publish
+    assert publish["with"]["asset-policy"] == "strict"
+    assert optional == "${{ steps.release-assets.outputs.debian }}"
+    prepare = next(step for step in steps if step.get("id") == "release-assets")
+    assert steps.index(prepare) < steps.index(publish)
+    commands = [step.get("run", "") for step in jobs["release-python"]["steps"]]
+    assert commands.index("task package:python") < commands.index("task smoke:python")
     deploy = jobs["deploy-documentation"]
     assert "github.event_name == 'workflow_dispatch'" in deploy["if"]
     assert "needs.release.result == 'skipped'" in deploy["if"]

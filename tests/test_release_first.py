@@ -82,7 +82,9 @@ def test_verification_gates_the_release_without_a_forecast():
 
 def test_publish_packages_only_the_release_at_this_commit():
     publish = jobs()["publish"]
-    assert needs(publish) == {"release"}
+    assert needs(publish) == {"release", "release-python", "debian"}
+    assert "needs.release-python.result == 'success'" in publish["if"]
+    assert "needs.debian.result" not in publish["if"]
     assert "needs.version" not in json.dumps(publish)
     assert "needs.release.outputs.draft-created == 'true'" in publish["if"]
     for term in PUBLISHED_AT_THIS_COMMIT:

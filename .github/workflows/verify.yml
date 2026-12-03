@@ -126,19 +126,6 @@ jobs:
         run: echo "[Run and artifacts]($RUN_URL) — manual previews 14 days; raw library reports 30 days." >> "$GITHUB_STEP_SUMMARY"
       - run: task package:python
       - run: task smoke:python
-      - name: Build and smoke-test optional Debian package
-        id: debian
-        continue-on-error: true
-        run: |
-          timeout --kill-after=10s 8m bash -e -o pipefail -c '
-            task package:debian
-            task smoke:debian
-          '
-      - name: Report skipped Debian publication
-        if: ${{ !cancelled() && steps.debian.outcome == 'failure' }}
-        run: |
-          echo "::warning::Optional Debian packaging or smoke tests failed; the Debian package was not selected."
-          echo "Optional Debian packaging or smoke tests failed. The Debian package was not selected." >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: ${{ always() && hashFiles('dist/**') != '' }}
         with:
@@ -147,7 +134,6 @@ jobs:
             dist/*.whl
             dist/*.tar.gz
             dist/SHA256SUMS
-            ${{ steps.debian.outcome == 'success' && 'dist/python3-livingproof-common_0.0.0_all.deb' || '' }}
           retention-days: 30
   release:
     # Release-first (#60): verification (tests and the browser-tested development manual)
@@ -165,7 +151,7 @@ jobs:
     uses: Living-Proof-Labs/collaboration-guidelines/.github/workflows/semantic-release.yml@v9.14.1
     with:
       draft-release: true
-  publish:
+  release-python:
     needs: release
     if: >-
       !cancelled() &&
@@ -177,7 +163,11 @@ jobs:
       needs.release.outputs.commit == github.sha
     runs-on: ubuntu-24.04
     permissions:
-      contents: write
+      contents: read
+    timeout-minutes: 15
+    outputs:
+      artifact-id: ${{ steps.python-artifact.outputs.artifact-id }}
+      attempt: ${{ github.run_attempt }}
     env:
       VERSION: ${{ needs.release.outputs.version }}
       RELEASE_TAG: ${{ needs.release.outputs.git-tag }}
@@ -204,38 +194,167 @@ jobs:
       - run: task setup
       - run: task package:python
       - run: task smoke:python
-      - name: Build and smoke-test optional Debian package
-        id: debian
-        continue-on-error: true
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        id: python-artifact
+        with:
+          name: release-python-${{ github.run_attempt }}
+          path: |
+            dist/*.whl
+            dist/*.tar.gz
+            dist/SHA256SUMS
+          retention-days: 30
+          if-no-files-found: error
+  debian:
+    # This optional smoke job has its own deadline. A failure cannot time out
+    # the required Verify jobs or make an otherwise successful workflow fail.
+    needs: [verify, release, release-python]
+    if: >-
+      !cancelled() && needs.verify.result == 'success' &&
+      ((github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+        needs.release-python.result == 'success' && needs.release-python.outputs.artifact-id != '' &&
+        needs.release-python.outputs.attempt == github.run_attempt) ||
+       github.event_name == 'pull_request' || github.event_name == 'merge_group')
+    continue-on-error: true
+    timeout-minutes: 16
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: ${{ fromJSON(github.event_name == 'push' && '["ubuntu-24.04"]' || '["ubuntu-24.04","ubuntu-24.04-arm"]') }}
+    runs-on: ${{ matrix.runner }}
+    outputs:
+      artifact-id: ${{ steps.debian-artifact.outputs.artifact-id }}
+      attempt: ${{ github.run_attempt }}
+      sha256: ${{ steps.debian-smoke.outputs.sha256 }}
+    env:
+      VERSION: ${{ needs.release.outputs.version || '0.0.0' }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ needs.release.outputs.git-tag || github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e
+        with:
+          version: '3.54.0'
+      - name: Match mounted checkout ownership
         run: |
-          timeout --kill-after=10s 8m bash -e -o pipefail -c '
+          echo "LOCAL_UID=$(id -u)" >> "$GITHUB_ENV"
+          echo "LOCAL_GID=$(id -g)" >> "$GITHUB_ENV"
+      - name: Download the exact smoked release Python artifacts
+        if: github.event_name == 'push'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          artifact-ids: ${{ needs.release-python.outputs.artifact-id }}
+          merge-multiple: true
+          path: dist/
+      - name: Download the matching verification Python artifacts
+        if: github.event_name != 'push'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: library-packages-${{ matrix.runner }}-${{ github.run_attempt }}
+          path: dist/
+      - name: Build and smoke-test optional Debian package
+        id: debian-smoke
+        env:
+          EXPECTED: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED"
+          (cd dist && sha256sum --strict -c SHA256SUMS)
+          timeout --kill-after=10s 10m bash -e -o pipefail -c '
+            task setup
             task package:debian
             task smoke:debian
           '
-      - name: Report skipped Debian publication
-        if: ${{ !cancelled() && steps.debian.outcome == 'failure' }}
-        run: |
-          echo "::warning::Optional Debian packaging or smoke tests failed; the Debian package was not selected."
-          echo "Optional Debian packaging or smoke tests failed. The Debian package was not selected." >> "$GITHUB_STEP_SUMMARY"
+          hash=$(sha256sum "dist/python3-livingproof-common_${VERSION}_all.deb")
+          echo "sha256=${hash%% *}" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: always()
+        id: debian-artifact
+        if: steps.debian-smoke.outcome == 'success'
+        with:
+          name: verified-debian-${{ matrix.runner }}-${{ github.run_attempt }}
+          path: dist/python3-livingproof-common_${{ env.VERSION }}_all.deb
+          retention-days: 30
+          if-no-files-found: error
+      - name: Report omitted Debian evidence
+        if: ${{ !cancelled() && failure() }}
+        run: |
+          echo "::warning::Optional Debian packaging or smoke tests failed; Debian is unavailable for publication."
+          echo "Optional Debian packaging or smoke tests failed. Debian is unavailable for publication." >> "$GITHUB_STEP_SUMMARY"
+  publish:
+    needs: [release, release-python, debian]
+    if: >-
+      !cancelled() &&
+      github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      needs.release.result == 'success' &&
+      needs.release-python.result == 'success' && needs.release-python.outputs.artifact-id != '' &&
+      needs.release-python.outputs.attempt == github.run_attempt &&
+      needs.release.outputs.draft-created == 'true' &&
+      needs.release.outputs.version != '' &&
+      needs.release.outputs.git-tag == format('v{0}', needs.release.outputs.version) &&
+      needs.release.outputs.commit == github.sha
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.release.outputs.version }}
+      RELEASE_TAG: ${{ needs.release.outputs.git-tag }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ needs.release.outputs.git-tag }}
+          fetch-depth: 0
+          fetch-tags: true
+          persist-credentials: false
+      - name: Require the exact tested release tag before publication
+        run: |
+          set -euo pipefail
+          test "$RELEASE_TAG" = "v$VERSION"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse --verify "refs/tags/${RELEASE_TAG}^{commit}")" = "$GITHUB_SHA"
+      - name: Download only the mandatory, smoked Python artifacts
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          artifact-ids: ${{ needs.release-python.outputs.artifact-id }}
+          merge-multiple: true
+          path: dist/
+      - name: Download the verified optional Debian artifact
+        id: debian-download
+        if: >-
+          needs.debian.result == 'success' && needs.debian.outputs.attempt == github.run_attempt &&
+          needs.debian.outputs.artifact-id != '' && needs.debian.outputs.sha256 != ''
+        continue-on-error: true
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          artifact-ids: ${{ needs.debian.outputs.artifact-id }}
+          merge-multiple: true
+          path: artifacts/release-debian/
+      - name: Seal the actual set of release files
+        id: release-assets
+        env:
+          DEBIAN_SHA256: ${{ steps.debian-download.outcome == 'success' && needs.debian.outputs.sha256 || '' }}
+        run: python3 tools/package.py release-assets
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: release-packages-${{ github.run_attempt }}
           path: |
             dist/*.whl
             dist/*.tar.gz
             dist/SHA256SUMS
-            ${{ steps.debian.outcome == 'success' && format('dist/python3-livingproof-common_{0}_all.deb', env.VERSION) || '' }}
+            ${{ steps.release-assets.outputs.debian }}
           retention-days: 30
+          if-no-files-found: error
       - name: Attach all assets, publish draft release, and verify public downloads
         uses: Living-Proof-Labs/collaboration-guidelines/.github/actions/publish-draft-release@v9.14.1
         with:
           tag: ${{ needs.release.outputs.git-tag }}
+          asset-policy: strict
           assets: |
             dist/*.whl
             dist/*.tar.gz
             dist/SHA256SUMS
-            ${{ steps.debian.outcome == 'success' && format('dist/python3-livingproof-common_{0}_all.deb', env.VERSION) || '' }}
+            ${{ steps.release-assets.outputs.debian }}
   documentation:
     needs: [verify, version]
     if: ${{ !cancelled() && needs.verify.result == 'success' }}

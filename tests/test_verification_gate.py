@@ -11,8 +11,8 @@ from pathlib import Path
 
 WORKFLOW = Path(__file__).resolve().parents[1] / ".github/workflows/verify.yml"
 GATE_NEEDS = ["version", "verify", "documentation"]
-# Jobs that deliberately sit outside the gate: they run only after a merge to main.
-OUTSIDE_GATE = ["release", "publish", "deploy-documentation"]
+# Post-merge release jobs and the warning-only Debian job sit outside the required gate.
+OUTSIDE_GATE = ["release", "release-python", "debian", "publish", "deploy-documentation"]
 
 
 def _text():
@@ -50,7 +50,7 @@ def test_gate_needs_every_verification_job():
     assert declared == sorted(GATE_NEEDS)
     others = {j for j in _jobs(text) if j != "verification-gate"}
     assert others - set(OUTSIDE_GATE) == set(GATE_NEEDS), (
-        "a new job must join the gate or be listed as post-merge only"
+        "a new job must join the gate or be explicitly documented as non-gating"
     )
 
 

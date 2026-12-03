@@ -163,6 +163,8 @@ def simulate(event, failing=(), workflow=None):
             outputs[name] = plan | {"git-tag": "v1.0.51"}
         if name == "documentation" and results.get("version") == "success":
             outputs[name] = {"manual-seal": "f" * 64}
+        if name == "release-python":
+            outputs[name] = {"artifact-id": "2468", "attempt": github["run_attempt"]}
         if name == "release":
             outputs[name] = {
                 "draft-created": "true",
@@ -195,6 +197,7 @@ def test_a_real_failure_upstream_stops_everything_after_it():
         ("verify", RELEASE_PATH),
         ("documentation", RELEASE_PATH),
         ("release", RELEASE_PATH[1:]),
+        ("release-python", RELEASE_PATH[1:]),
         ("publish", RELEASE_PATH[2:]),
     ):
         results = simulate("push", failing=(failing,))
@@ -203,6 +206,14 @@ def test_a_real_failure_upstream_stops_everything_after_it():
             assert results[name] in ("skipped", "failure"), (failing, name, results[name])
             if name != failing:
                 assert results[name] == "skipped", (failing, name)
+
+
+def test_debian_failure_cannot_stop_required_python_publication_or_docs():
+    results = simulate("push", failing=("debian",))
+    assert results["debian"] == "failure"
+    assert path(results) == dict.fromkeys(RELEASE_PATH, "success")
+    assert results["verification-gate"] == "success"
+    assert yaml.safe_load(WORKFLOW.read_text())["jobs"]["debian"]["continue-on-error"] is True
 
 
 def test_pull_requests_and_the_merge_queue_never_release_or_deploy():

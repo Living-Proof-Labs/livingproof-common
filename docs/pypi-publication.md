@@ -21,7 +21,10 @@ exact artifact ID, rechecks the hashes, and uploads through the pinned PyPA
 publisher. It cannot build distributions or write to GitHub. The GitHub
 release ships the Debian package only after its optional smoke checks pass.
 A Debian failure warns without blocking the Python release or handoff. PyPI
-never receives the Debian package.
+never receives the Debian package. The publisher refuses a draft containing
+unexpected files or bytes, including a Debian package from an earlier attempt
+that did not pass the current checks. If that happens, inspect the exact draft
+before retrying; do not publish it by hand or change an immutable release.
 
 The existing Trusted Publisher must match `Living-Proof-Labs/livingproof-common`,
 `publish-pypi.yml`, and the main-only `pypi` environment.
