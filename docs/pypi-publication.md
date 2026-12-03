@@ -19,7 +19,9 @@ in a clean environment against public PyPI and checked with a Common import.
 The upload job downloads just the tested distributions from the same run by
 exact artifact ID, rechecks the hashes, and uploads through the pinned PyPA
 publisher. It cannot build distributions or write to GitHub. The GitHub
-release still ships the Debian package; the PyPI job never uploads it.
+release ships the Debian package only after its optional smoke checks pass.
+A Debian failure warns without blocking the Python release or handoff. PyPI
+never receives the Debian package.
 
 The existing Trusted Publisher must match `Living-Proof-Labs/livingproof-common`,
 `publish-pypi.yml`, and the main-only `pypi` environment.

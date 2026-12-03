@@ -45,7 +45,6 @@ def publication(tmp_path):
             WHEEL,
             sums.name,
             f"livingproof_common-{VERSION}.tar.gz",
-            f"python3-livingproof-common_{VERSION}_all.deb",
         )
     ]
     release = {
@@ -144,13 +143,11 @@ def test_retry_is_delivery_only_and_publication_retains_asset_order():
             "Living-Proof-Labs/collaboration-guidelines/.github/actions/publish-draft-release@"
         )
     )
-    assert steps[publish]["with"]["assets"].split() == [
-        "dist/*.whl",
-        "dist/*.tar.gz",
-        "dist/*.deb",
-        "dist/SHA256SUMS",
-    ]
-    assert commands.index("task package") < commands.index("task smoke") < publish
+    *required, optional = steps[publish]["with"]["assets"].splitlines()
+    assert required == ["dist/*.whl", "dist/*.tar.gz", "dist/SHA256SUMS"]
+    assert "steps.debian.outcome == 'success'" in optional
+    assert "python3-livingproof-common_{0}_all.deb" in optional
+    assert commands.index("task package:python") < commands.index("task smoke:python") < publish
     deploy = jobs["deploy-documentation"]
     assert "github.event_name == 'workflow_dispatch'" in deploy["if"]
     assert "needs.release.result == 'skipped'" in deploy["if"]

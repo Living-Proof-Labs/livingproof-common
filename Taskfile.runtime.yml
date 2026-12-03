@@ -26,9 +26,22 @@ tasks:
       - task: reports
       - task: docs
   package:
-    desc: Build the wheel, source archive and architecture-independent Debian library
+    desc: Build Python distributions and the optional Debian candidate
     cmds:
-      - uv run --locked --no-sync python tools/package.py
+      - task: package:python
+      - task: package:debian
+  package:python:
+    desc: Build the required wheel, source archive and Python checksums
+    cmds:
+      - uv run --locked --no-sync python tools/package.py python
+  package:debian:
+    desc: Build the optional Debian package from the wheel
+    cmds:
+      - uv run --locked --no-sync python tools/package.py debian
+  package:include-debian:
+    desc: Include the smoke-tested Debian package in the release checksums
+    cmds:
+      - uv run --locked --no-sync python tools/package.py include-debian
   docs:setup:
     desc: Install locked browser test tools and Chromium in the documentation environment
     cmds:

@@ -19,14 +19,35 @@ tasks:
     cmds:
       - docker compose run --rm tooling task -t Taskfile.runtime.yml verify
   package:
-    desc: Build wheel, source archive and Debian library inside the container
+    desc: Build Python distributions and the optional Debian candidate
     cmds:
-      - docker compose run --rm tooling task -t Taskfile.runtime.yml package
+      - task: package:python
+      - task: package:debian
+  package:python:
+    desc: Build the required wheel, source archive and Python checksums
+    cmds:
+      - docker compose run --rm tooling task -t Taskfile.runtime.yml package:python
+  package:debian:
+    desc: Build the optional Debian package from the wheel
+    cmds:
+      - docker compose run --rm tooling task -t Taskfile.runtime.yml package:debian
   smoke:
     desc: Install built libraries in clean Python and Debian containers
     platforms: [linux]
     cmds:
-      - sh tools/smoke.sh
+      - task: smoke:python
+      - task: smoke:debian
+  smoke:python:
+    desc: Smoke-test the required wheel in a clean Python container
+    platforms: [linux]
+    cmds:
+      - sh tools/smoke.sh python
+  smoke:debian:
+    desc: Smoke-test the optional Debian package and then add it to the checksums
+    platforms: [linux]
+    cmds:
+      - sh tools/smoke.sh debian
+      - docker compose run --rm tooling task -t Taskfile.runtime.yml package:include-debian
   docs:
     desc: Build the verified Markdown manual inside the development container
     cmds:

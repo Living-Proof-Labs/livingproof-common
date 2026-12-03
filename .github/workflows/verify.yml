@@ -124,13 +124,30 @@ jobs:
         env:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: echo "[Run and artifacts]($RUN_URL) — manual previews 14 days; raw library reports 30 days." >> "$GITHUB_STEP_SUMMARY"
-      - run: task package
-      - run: task smoke
+      - run: task package:python
+      - run: task smoke:python
+      - name: Build and smoke-test optional Debian package
+        id: debian
+        continue-on-error: true
+        run: |
+          timeout --kill-after=10s 8m bash -e -o pipefail -c '
+            task package:debian
+            task smoke:debian
+          '
+      - name: Report skipped Debian publication
+        if: ${{ !cancelled() && steps.debian.outcome == 'failure' }}
+        run: |
+          echo "::warning::Optional Debian packaging or smoke tests failed; the Debian package was not selected."
+          echo "Optional Debian packaging or smoke tests failed. The Debian package was not selected." >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: ${{ always() && hashFiles('dist/**') != '' }}
         with:
           name: library-packages-${{ matrix.runner }}-${{ github.run_attempt }}
-          path: dist/
+          path: |
+            dist/*.whl
+            dist/*.tar.gz
+            dist/SHA256SUMS
+            ${{ steps.debian.outcome == 'success' && 'dist/python3-livingproof-common_0.0.0_all.deb' || '' }}
           retention-days: 30
   release:
     # Release-first (#60): verification (tests and the browser-tested development manual)
@@ -185,13 +202,30 @@ jobs:
           echo "LOCAL_UID=$(id -u)" >> "$GITHUB_ENV"
           echo "LOCAL_GID=$(id -g)" >> "$GITHUB_ENV"
       - run: task setup
-      - run: task package
-      - run: task smoke
+      - run: task package:python
+      - run: task smoke:python
+      - name: Build and smoke-test optional Debian package
+        id: debian
+        continue-on-error: true
+        run: |
+          timeout --kill-after=10s 8m bash -e -o pipefail -c '
+            task package:debian
+            task smoke:debian
+          '
+      - name: Report skipped Debian publication
+        if: ${{ !cancelled() && steps.debian.outcome == 'failure' }}
+        run: |
+          echo "::warning::Optional Debian packaging or smoke tests failed; the Debian package was not selected."
+          echo "Optional Debian packaging or smoke tests failed. The Debian package was not selected." >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
           name: release-packages-${{ github.run_attempt }}
-          path: dist/
+          path: |
+            dist/*.whl
+            dist/*.tar.gz
+            dist/SHA256SUMS
+            ${{ steps.debian.outcome == 'success' && format('dist/python3-livingproof-common_{0}_all.deb', env.VERSION) || '' }}
           retention-days: 30
       - name: Attach all assets, publish draft release, and verify public downloads
         uses: Living-Proof-Labs/collaboration-guidelines/.github/actions/publish-draft-release@v9.14.1
@@ -200,8 +234,8 @@ jobs:
           assets: |
             dist/*.whl
             dist/*.tar.gz
-            dist/*.deb
             dist/SHA256SUMS
+            ${{ steps.debian.outcome == 'success' && format('dist/python3-livingproof-common_{0}_all.deb', env.VERSION) || '' }}
   documentation:
     needs: [verify, version]
     if: ${{ !cancelled() && needs.verify.result == 'success' }}

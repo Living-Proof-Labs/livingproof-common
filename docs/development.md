@@ -33,9 +33,14 @@ Linux amd64 and arm64 are CI targets; macOS/Windows host behavior is unverified.
 
 ## Packages and release
 
-`VERSION=1.0.0 task package` builds a wheel, source distribution, and
-`python3-livingproof-common_1.0.0_all.deb` with SHA256SUMS. VERSION controls package
-metadata only; build identity still describes the actual checkout. There is no
+`VERSION=1.0.0 task package` builds a wheel, source distribution, and optional
+`python3-livingproof-common_1.0.0_all.deb` candidate. Run `VERSION=1.0.0 task smoke`
+to check installed packages and include Debian in SHA256SUMS only after both
+Debian install checks pass. The required Python-only commands are
+`task package:python` and `task smoke:python`. CI warns on Debian failures and
+releases the verified Python files without the Debian package.
+VERSION controls package metadata only; build identity still describes the
+actual checkout. There is no
 executable or runtime application container. See [PyPI publication](pypi-publication.md) for the
 Python distribution workflow.
 Install the release wheel with pip/uv; Debian consumers depend on
