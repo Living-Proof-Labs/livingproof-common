@@ -240,7 +240,8 @@ def test_other_systems_keep_their_own_sources(tmp_path, os_release, sources, arc
 def test_clean_install_smoke_installs_through_the_resilient_script():
     smoke = (ROOT / "tools/smoke.sh").read_text()
     assert '"$PWD/tools/apt-install.sh:/apt-install.sh:ro"' in smoke
-    assert "sh /apt-install.sh /packages/*.deb" in smoke
+    assert 'sh /apt-install.sh "$2"' in smoke
+    assert '/packages/python3-livingproof-common_${version}_all.deb' in smoke
     assert not re.search(r"apt-get\s+(-\S+\s+)*(update|install)", smoke), smoke
     # Both distributions are still installed from the built packages.
     assert "for image in debian:12-slim ubuntu:24.04; do" in smoke

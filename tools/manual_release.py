@@ -25,8 +25,7 @@ def released_wheel(directory, tag, version, commit):
             and release["published_at"]):
         raise ValueError("Expected the exact immutable published stable release")
     name = f"livingproof_common-{version}-py3-none-any.whl"
-    required = {name, "SHA256SUMS", f"livingproof_common-{version}.tar.gz",
-                f"python3-livingproof-common_{version}_all.deb"}
+    required = {name, "SHA256SUMS", f"livingproof_common-{version}.tar.gz"}
     uploaded = [asset for asset in release["assets"] if asset["state"] == "uploaded"]
     if any(sum(asset["name"] == item for asset in uploaded) != 1 for item in required):
         raise ValueError("Missing or ambiguous published package assets")

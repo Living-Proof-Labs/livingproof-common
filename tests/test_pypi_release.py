@@ -51,9 +51,10 @@ def incoming(tmp_path):
                "prerelease": False, "published_at": "2026-12-02T10:00:00Z",
                "html_url": f"https://github.com/{REPO}/releases/tag/{TAG}"}
 
-    def write_sums():
+    def write_sums(include_debian=True):
         hashes = [(p.name, release_check.digest(p)) for p in (wheel, source)]
-        hashes.append((DEB, hashlib.sha256(b"Debian bytes not downloaded").hexdigest()))
+        if include_debian:
+            hashes.append((DEB, hashlib.sha256(b"Debian bytes not downloaded").hexdigest()))
         manifest.write_text("".join(f"{h}  {n}\n" for n, h in hashes))
         hashes.append((manifest.name, release_check.digest(manifest)))
         release["assets"] = [
@@ -65,8 +66,11 @@ def incoming(tmp_path):
     return directory, release, write_sums, write_source
 
 
-def test_only_exact_original_python_distributions_staged(incoming, tmp_path):
-    directory, *_ = incoming
+@pytest.mark.parametrize("has_debian", [True, False])
+def test_only_exact_original_python_distributions_staged(incoming, tmp_path, has_debian):
+    directory, release, write_sums, _ = incoming
+    write_sums(include_debian=has_debian)
+    assert (DEB in {asset["name"] for asset in release["assets"]}) is has_debian
     out = tmp_path / "pypi-dist"
     checksums = release_check.stage(directory, out, TAG, COMMIT)
     assert {p.name for p in out.iterdir()} == {WHEEL, SOURCE}

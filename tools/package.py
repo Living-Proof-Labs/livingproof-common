@@ -5,19 +5,26 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import zipfile
 
 
-def main():
-    version = os.environ.get("VERSION", "0.0.0")
-    if not re.fullmatch(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)", version):
-        raise SystemExit("Expected VERSION=X.Y.Z for release package metadata")
-    out = Path("dist")
-    out.mkdir(exist_ok=True)
-    subprocess.run(["uv", "build", "--out-dir", str(out)], check=True,
-                   env={**os.environ, "SETUPTOOLS_SCM_PRETEND_VERSION": version})
-    wheel = out / f"livingproof_common-{version}-py3-none-any.whl"
+def checksums(files):
+    return "".join(
+        f"{hashlib.sha256(path.read_bytes()).hexdigest()}  {path.name}\n"
+        for path in sorted(files)
+    )
+
+
+def checksum_manifest(out, files):
+    manifest = out / "SHA256SUMS"
+    staged = manifest.with_name(".SHA256SUMS.tmp")
+    staged.write_text(checksums(files))
+    staged.replace(manifest)
+
+
+def build_debian(out, wheel, version):
     with tempfile.TemporaryDirectory() as temporary:
         stage = Path(temporary)
         packages = stage / "usr/lib/python3/dist-packages"
@@ -54,9 +61,64 @@ Description: Shared version and build provenance library for Living Proof Labs
             path.chmod(0o755 if path.is_dir() else 0o644)
         subprocess.run(["dpkg-deb", "--root-owner-group", "--build", str(stage),
                         str(out / f"python3-livingproof-common_{version}_all.deb")], check=True)
-    files = sorted(p for p in out.iterdir() if p.suffix in {".whl", ".gz", ".deb"})
-    (out / "SHA256SUMS").write_text("".join(
-        f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.name}\n" for p in files))
+
+
+def seal_release(out, wheel, source, debian):
+    """Select only successfully retrieved, digest-verified release bytes."""
+    manifest = out / "SHA256SUMS"
+    expected_python = checksums([wheel, source])
+    if manifest.read_text() != expected_python:
+        raise ValueError("Mandatory Python release files do not match their tested checksums")
+    if debian.exists() or debian.is_symlink():
+        raise ValueError("Unexpected Debian file in the mandatory Python artifact")
+    expected_debian = os.environ.get("DEBIAN_SHA256", "")
+    candidate = Path("artifacts/release-debian") / debian.name
+    selected = ""
+    if (
+        re.fullmatch(r"[0-9a-f]{64}", expected_debian)
+        and candidate.is_file()
+        and not candidate.is_symlink()
+        and hashlib.sha256(candidate.read_bytes()).hexdigest() == expected_debian
+    ):
+        shutil.copyfile(candidate, debian)
+        checksum_manifest(out, [wheel, source, debian])
+        selected = debian.as_posix()
+    else:
+        warning = "No verified Debian candidate was available; publishing only the Python artifacts."
+        print(f"::warning::{warning}")
+        if report := os.environ.get("GITHUB_STEP_SUMMARY"):
+            with Path(report).open("a") as stream:
+                stream.write(f"{warning}\n")
+    with Path(os.environ["GITHUB_OUTPUT"]).open("a") as stream:
+        stream.write(f"debian={selected}\n")
+
+
+def main():
+    (mode,) = sys.argv[1:]
+    version = os.environ.get("VERSION", "0.0.0")
+    if not re.fullmatch(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)", version):
+        raise SystemExit("Expected VERSION=X.Y.Z for release package metadata")
+    out = Path("dist")
+    wheel = out / f"livingproof_common-{version}-py3-none-any.whl"
+    source = out / f"livingproof_common-{version}.tar.gz"
+    debian = out / f"python3-livingproof-common_{version}_all.deb"
+    if mode == "python":
+        out.mkdir(exist_ok=True)
+        for previous in (wheel, source, debian, out / "SHA256SUMS"):
+            previous.unlink(missing_ok=True)
+        subprocess.run(["uv", "build", "--out-dir", str(out)], check=True,
+                       env={**os.environ, "SETUPTOOLS_SCM_PRETEND_VERSION": version})
+        checksum_manifest(out, [wheel, source])
+    elif mode == "debian":
+        checksum_manifest(out, [wheel, source])
+        debian.unlink(missing_ok=True)
+        build_debian(out, wheel, version)
+    elif mode == "include-debian":
+        checksum_manifest(out, [wheel, source, debian])
+    elif mode == "release-assets":
+        seal_release(out, wheel, source, debian)
+    else:
+        raise SystemExit("Usage: package.py {python|debian|include-debian|release-assets}")
 
 
 if __name__ == "__main__":
