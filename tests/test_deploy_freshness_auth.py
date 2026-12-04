@@ -271,7 +271,6 @@ def test_repository_workflows_authenticate_every_main_freshness_read():
     assert guard["env"]["GH_TOKEN"] == "${{ github.token }}"
     assert guard["env"]["CANDIDATE"] == "${{ github.sha }}"
     assert "gh api repos/Living-Proof-Labs/livingproof-common/git/ref/heads/main" in guard["run"]
-    assert 'test "$current" = "$CANDIDATE"' in guard["run"]
     assert "urlopen" not in guard["run"]
     assert steps[-1]["uses"].startswith("actions/deploy-pages@")
 
@@ -332,19 +331,33 @@ def test_contents_write_fails_even_when_the_read_sends_a_token():
     assert any("contents: read" in problem and "contents: write" in problem for problem in problems)
 
 
+def _expand(value):
+    """Resolve the two workflow expressions the guard step's env uses."""
+    return value.replace("${{ github.token }}", "workflow-token").replace(
+        "${{ github.sha }}", EXPECTED_SHA
+    )
+
+
+def _deploy_job():
+    return yaml.safe_load((WORKFLOWS / "verify.yml").read_text())["jobs"]["deploy-documentation"]
+
+
 def _run_guard(tmp_path, *, remote_sha, gh_status):
-    document = yaml.safe_load((WORKFLOWS / "verify.yml").read_text())
-    guard = document["jobs"]["deploy-documentation"]["steps"][-2]
+    """Run the real guard step's script, with the step's own env, against a stub gh."""
+    guard = _deploy_job()["steps"][-2]
     stub = tmp_path / "gh"
     stub.write_text(GH_STUB)
     stub.chmod(0o755)
     capture = tmp_path / "capture.txt"
+    outputs = tmp_path / "github-output.txt"
+    summary = tmp_path / "step-summary.md"
     result = subprocess.run(
         ["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", guard["run"]],
         env={
             "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}",
-            "GH_TOKEN": "workflow-token",
-            "CANDIDATE": EXPECTED_SHA,
+            **{name: _expand(value) for name, value in guard["env"].items()},
+            "GITHUB_OUTPUT": str(outputs),
+            "GITHUB_STEP_SUMMARY": str(summary),
             "GH_CAPTURE": str(capture),
             "GH_STATUS": str(gh_status),
             "GH_SHA": remote_sha,
@@ -357,25 +370,94 @@ def _run_guard(tmp_path, *, remote_sha, gh_status):
     assert "workflow-token" not in result.stderr
     recorded = capture.read_text() if capture.is_file() else ""
     assert "workflow-token" not in recorded
-    return result, recorded
+    written = outputs.read_text() if outputs.is_file() else ""
+    return result, recorded, written, summary.read_text() if summary.is_file() else ""
+
+
+def test_a_current_main_lets_the_deploy_run(tmp_path):
+    result, recorded, outputs, summary = _run_guard(tmp_path, remote_sha=EXPECTED_SHA, gh_status=0)
+    assert result.returncode == 0, result.stderr
+    assert outputs.split() == ["deploy-state=current"]
+    assert summary == ""
+    # The read stays authenticated (the stub fails without GH_TOKEN) and targets main.
+    assert "git/ref/heads/main" in recorded
+    assert "Living-Proof-Labs/livingproof-common" in recorded
+
+
+def test_a_stale_main_is_a_reported_skip_not_a_failure(tmp_path):
+    moved = "b" * 40
+    result, recorded, outputs, summary = _run_guard(tmp_path, remote_sha=moved, gh_status=0)
+    assert result.returncode == 0, result.stderr
+    assert outputs.split() == ["deploy-state=stale"]
+    # The step summary names the expected and the current main commits.
+    assert EXPECTED_SHA in summary
+    assert moved in summary
+    assert "skipped" in summary
+    assert "git/ref/heads/main" in recorded
 
 
 @pytest.mark.parametrize(
-    ("remote_sha", "gh_status", "expected_code"),
+    ("remote_sha", "gh_status"),
     [
-        (EXPECTED_SHA, 0, 0),
-        ("b" * 40, 0, 1),
-        ("", 0, 1),
-        (EXPECTED_SHA, 403, None),
+        ("", 0),
+        ("not-a-commit", 0),
+        (EXPECTED_SHA, 403),
+        (EXPECTED_SHA, 500),
     ],
 )
-def test_deploy_guard_fails_closed_when_main_moved_or_the_read_fails(
-    tmp_path, remote_sha, gh_status, expected_code
+def test_any_other_guard_failure_still_fails_and_never_allows_a_deploy(
+    tmp_path, remote_sha, gh_status
 ):
-    result, recorded = _run_guard(tmp_path, remote_sha=remote_sha, gh_status=gh_status)
-    if expected_code is None:
-        assert result.returncode != 0, result.stderr
-    else:
-        assert result.returncode == expected_code, result.stderr
+    result, recorded, outputs, summary = _run_guard(
+        tmp_path, remote_sha=remote_sha, gh_status=gh_status
+    )
+    assert result.returncode != 0, result.stderr
+    assert "deploy-state=current" not in outputs
+    assert summary == ""
     assert "git/ref/heads/main" in recorded
-    assert "Living-Proof-Labs/livingproof-common" in recorded
+
+
+def test_the_guard_runs_inside_the_pages_lock_and_gates_the_only_deploy():
+    job = _deploy_job()
+    assert job["concurrency"] == {"group": "common-pages", "cancel-in-progress": False}
+    steps = job["steps"]
+    guard, deploy = steps[-2], steps[-1]
+    assert guard["id"] == "guard"
+    assert deploy["uses"].startswith("actions/deploy-pages@")
+    # Only a "current" verdict deploys; a stale or missing verdict skips the step.
+    assert re.findall(r"steps\.guard\.outputs\.deploy-state == '(\w+)'", deploy["if"]) == [
+        "current"
+    ]
+    assert "success()" in deploy["if"]
+    deployers = [
+        (name, step)
+        for name, other in yaml.safe_load((WORKFLOWS / "verify.yml").read_text())["jobs"].items()
+        for step in other.get("steps", [])
+        if str(step.get("uses", "")).startswith("actions/deploy-pages@")
+    ]
+    assert [name for name, _ in deployers] == ["deploy-documentation"]
+
+
+def test_a_guard_without_the_workflow_token_cannot_read_main(tmp_path):
+    guard = _deploy_job()["steps"][-2]
+    assert guard["env"]["GH_TOKEN"] == "${{ github.token }}"
+    stub = tmp_path / "gh"
+    stub.write_text(GH_STUB)
+    stub.chmod(0o755)
+    result = subprocess.run(
+        ["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", guard["run"]],
+        env={
+            "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}",
+            "CANDIDATE": EXPECTED_SHA,
+            "GITHUB_OUTPUT": str(tmp_path / "out"),
+            "GITHUB_STEP_SUMMARY": str(tmp_path / "summary"),
+            "GH_CAPTURE": str(tmp_path / "capture"),
+            "GH_STATUS": "0",
+            "GH_SHA": EXPECTED_SHA,
+        },
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode != 0
+    assert "missing GH_TOKEN" in result.stderr
