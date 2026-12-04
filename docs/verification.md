@@ -68,8 +68,9 @@ deployed. The public manual is rebuilt from the immutable published release's
 exact tested wheel and checksum, then deployed only while its tag still points
 to current main. If main advanced while the run was in flight, the deploy is skipped
 and reported (expected and current main commits in the step summary) instead of
-failing the run, so the release still reaches PyPI; any other deploy failure still
-fails it. To retry Pages, run **Library verification and release** on
+failing the run. Any other deploy failure still fails the run, but the release still
+reaches PyPI either way, because the PyPI handoff depends only on the `release / release`
+and `publish` jobs (see [PyPI publication](pypi-publication.md)). To retry Pages, run **Library verification and release** on
 main with that existing tag; this path cannot publish packages or create tags.
 
 Each documentation change requires independent artifact review and delivered verification.
