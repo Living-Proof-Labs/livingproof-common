@@ -66,7 +66,10 @@ base path. External links are checked separately.
 Candidate artifacts identify the run attempt and selected version but are never
 deployed. The public manual is rebuilt from the immutable published release's
 exact tested wheel and checksum, then deployed only while its tag still points
-to current main. To retry Pages, run **Library verification and release** on
+to current main. If main advanced while the run was in flight, the deploy is skipped
+and reported (expected and current main commits in the step summary) instead of
+failing the run, so the release still reaches PyPI; any other deploy failure still
+fails it. To retry Pages, run **Library verification and release** on
 main with that existing tag; this path cannot publish packages or create tags.
 
 Each documentation change requires independent artifact review and delivered verification.
