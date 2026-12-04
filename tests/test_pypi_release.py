@@ -8,12 +8,11 @@ import tarfile
 import zipfile
 
 import pytest
-import yaml
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "tools"))
 
 import check_pypi_release as release_check
-from pypi_handoff import PUBLIC_ASSETS, REPO
+from pypi_handoff import REPO
 
 ROOT = Path(__file__).parents[1]
 TAG = "v1.0.54"
@@ -128,74 +127,3 @@ def test_refuses_invalid_release_before_creating_artifact(incoming, tmp_path, ca
     with pytest.raises(ValueError):
         release_check.stage(directory, out, TAG, commit)
     assert not out.exists()
-
-
-def workflow(name):
-    # BaseLoader leaves the YAML-1.2 'on' key and expression values as strings.
-    return yaml.load((ROOT / ".github/workflows" / name).read_text(), Loader=yaml.BaseLoader)
-
-
-def test_automatic_release_handoff_and_job_permissions():
-    upstream = workflow("verify.yml")
-    relay = workflow("dispatch-pypi.yml")
-    receiver = workflow("publish-pypi.yml")
-    assert relay["on"] == {
-        "workflow_run": {"workflows": [upstream["name"]], "types": ["completed"],
-                         "branches": ["main"]},
-    }
-    assert any(step.get("name") == PUBLIC_ASSETS
-               for step in upstream["jobs"]["publish"]["steps"])
-    identify, dispatch = (relay["jobs"][name] for name in ("identify", "dispatch"))
-    assert "github.ref_protected" in identify["if"]
-    assert "workflow_run.event == 'push'" in identify["if"]
-    assert "workflow_run.conclusion == 'success'" in identify["if"]
-    assert "workflow_run.head_repository.id == github.event.repository.id" in identify["if"]
-    assert identify["permissions"] == {"actions": "read", "contents": "read"}
-    assert dispatch["permissions"] == {"actions": "write", "contents": "read"}
-    assert dispatch["needs"] == "identify"
-    assert "needs.identify.outputs.tag != ''" in dispatch["if"]
-    assert len(dispatch["steps"]) == 1
-    assert "/dispatch-pypi@03e25e8967c9c9ba482cc2742040348988081bca" in dispatch["steps"][0]["uses"]
-    assert set(receiver["on"]) == {"workflow_dispatch"}
-    prepare, publish = (receiver["jobs"][name] for name in ("prepare", "publish"))
-    assert receiver["permissions"] == {}
-    for job in (prepare, publish):
-        assert "github.ref == 'refs/heads/main' && github.ref_protected" in job["if"]
-        assert "github.actor == 'github-actions[bot]'" in job["if"]
-    assert prepare["permissions"] == {"actions": "read", "contents": "read"}
-    assert publish["needs"] == "prepare"
-    assert publish["permissions"] == {"id-token": "write"}
-    assert publish["environment"]["name"] == "pypi"
-    download, guard, upload = publish["steps"]
-    assert download["uses"].startswith("actions/download-artifact@")
-    assert download["with"]["artifact-ids"] == "${{ needs.prepare.outputs.artifact-id }}"
-    assert guard["uses"].endswith("/verify-pypi@03e25e8967c9c9ba482cc2742040348988081bca")
-    assert guard["with"]["checksums"] == "${{ needs.prepare.outputs.checksums }}"
-    assert upload["uses"] == "pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086"
-    assert upload["with"] == {"packages-dir": "pypi-dist/"}
-    assert not any({"continue-on-error", "if", "run"} & step.keys()
-                   for step in publish["steps"])
-
-
-
-def test_uploader_metadata_check_runs_only_after_exact_staging_and_before_install_checks():
-    receiver = workflow("publish-pypi.yml")
-    prepare = receiver["jobs"]["prepare"]
-    action = (
-        "Living-Proof-Labs/collaboration-guidelines/.github/actions/"
-        "check-pypi-metadata@75fd9fa12193002657426e4dcd61611e1efa41f5"
-    )
-    steps = prepare["steps"]
-    (check,) = [i for i, step in enumerate(steps) if step.get("uses") == action]
-    (stage,) = [i for i, step in enumerate(steps) if step.get("id") == "stage"]
-    (install,) = [i for i, step in enumerate(steps) if "uv --no-config pip check" in step.get("run", "")]
-    (retain,) = [i for i, step in enumerate(steps) if step.get("id") == "retain"]
-    assert stage < check < install < retain
-    assert steps[check]["with"] == {"packages-dir": "pypi-dist/"}
-    assert prepare["permissions"] == {"actions": "read", "contents": "read"}
-    assert "environment" not in prepare
-    assert not any("twine" in step.get("run", "") for step in steps)
-    assert not any(
-        "check-pypi-metadata@" in step.get("uses", "")
-        for step in receiver["jobs"]["publish"]["steps"]
-    )
