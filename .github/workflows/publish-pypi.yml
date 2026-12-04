@@ -70,26 +70,10 @@ jobs:
         uses: Living-Proof-Labs/collaboration-guidelines/.github/actions/check-pypi-metadata@179c230099dc0a8516802ca2fd67f466c2a05818 # v9.18.5
         with:
           packages-dir: pypi-dist/
-      - name: Validate clean PyPI-index installs
-        run: |
-          set -euo pipefail
-          for extension in whl tar.gz; do
-            environment="$RUNNER_TEMP/common-${extension}"
-            uv --no-config venv --python 3.12 --no-python-downloads "$environment"
-            uv --no-config --no-cache pip install --python "$environment/bin/python" \
-              --index-url https://pypi.org/simple "pypi-dist/"*."$extension"
-            uv --no-config pip check --python "$environment/bin/python"
-            (
-              cd "$RUNNER_TEMP"
-              "$environment/bin/python" -c \
-                'import importlib.metadata as m, os
-          from livingproof_common.versioning import display
-          version = os.environ["VERSION"]
-          assert m.version("livingproof-common") == version
-          assert display({"base_version": version, "history": "tagged", "state": "clean",
-                          "distance": 0}) == version'
-            )
-          done
+      # The shared development image (compose service "tooling"), not the runner's Python: each
+      # original archive gets its own fresh environment there.
+      - name: Validate clean PyPI-index installs in the shared image
+        run: bash tools/run_archive_check.sh pypi-dist "$VERSION"
       - name: Retain only passing Python distributions
         id: retain
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

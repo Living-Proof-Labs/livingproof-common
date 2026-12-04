@@ -126,6 +126,9 @@ jobs:
         run: echo "[Run and artifacts]($RUN_URL) — manual previews 14 days; raw library reports 30 days." >> "$GITHUB_STEP_SUMMARY"
       - run: task package:python
       - run: task smoke:python
+      # The PyPI receiver's archive check, natively on each architecture, against these archives.
+      - name: Install each checkout archive separately in the shared image
+        run: bash tools/run_archive_check.sh dist 0.0.0
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: ${{ always() && hashFiles('dist/**') != '' }}
         with:
