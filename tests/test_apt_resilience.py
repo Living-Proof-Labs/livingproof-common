@@ -290,5 +290,10 @@ def test_a_silently_dropped_archive_cannot_stall_the_fallback(tmp_path):
 
 
 def test_every_update_attempt_has_a_default_time_bound():
+    """Vera's review of PR 63: `timeout` without `-k` only sends SIGTERM, so an
+    apt-get that ignores it would still hang (issue #55; capability-report PR 270).
+    Each update attempt sends SIGKILL 10 seconds after the SIGTERM. Install stays
+    unbounded; the job's timeout-minutes covers it."""
     text = SCRIPT.read_text()
-    assert re.search(r'timeout "\$\{LPL_APT_UPDATE_TIMEOUT:-[1-9][0-9]*\}" apt-get', text)
+    assert 'timeout -k 10 "${LPL_APT_UPDATE_TIMEOUT:-120}" apt-get' in text
+    assert not re.search(r"timeout[^\n]*apt-get \$apt_options install", text)
