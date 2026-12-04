@@ -43,10 +43,11 @@ apt_options="-o Acquire::Retries=3 -o Acquire::http::Timeout=20 -o Acquire::http
 # A silently dropped connection can keep one `apt-get update` waiting for hours,
 # because apt's per-connection timeout applies to every address, retry and index
 # file (livingproof-common PR 63, run 46431292274). Bound each update attempt so
-# the script moves on to the next mirror.
+# the script moves on to the next mirror; -k 10 sends SIGKILL if apt-get ignores
+# the SIGTERM (issue #55). Install stays unbounded: the job timeout-minutes covers it.
 attempt() {
   # shellcheck disable=SC2086 # apt_options is deliberately split into words.
-  timeout "${LPL_APT_UPDATE_TIMEOUT:-120}" apt-get $apt_options update --error-on=any &&
+  timeout -k 10 "${LPL_APT_UPDATE_TIMEOUT:-120}" apt-get $apt_options update --error-on=any &&
     DEBIAN_FRONTEND=noninteractive apt-get $apt_options install -y "$@"
 }
 
