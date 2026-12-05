@@ -1,9 +1,8 @@
-"""The pinned pypa/build dev tool builds the same wheel as uv build (Vera review of #15)."""
+"""The locked pypa/build dev tool builds the same wheel as uv build (Vera review of #15)."""
 
 import importlib.metadata
 import os
 from pathlib import Path
-import re
 import shutil
 import subprocess
 import sys
@@ -11,18 +10,43 @@ import tomllib
 import zipfile
 
 import pytest
+from packaging.requirements import Requirement
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def test_build_pin_lock_and_installed_version_agree():
+def build_floor_problems(dev: list[str], packages: list[dict]) -> list[str]:
+    """Problems when the dev build floor and the locked build disagree.
+
+    The floor is the true minimum, so the lock may hold any version at or above it.
+    """
+    floors = [Requirement(spec) for spec in dev if Requirement(spec).name == "build"]
+    if len(floors) != 1:
+        return [f"expected one build requirement in the dev group, found {len(floors)}"]
+    locked = [package["version"] for package in packages if package.get("name") == "build"]
+    if len(locked) != 1:
+        return [f"expected one locked build, found {locked}"]
+    if not floors[0].specifier.contains(locked[0], prereleases=True):
+        return [f"locked build {locked[0]} does not satisfy {floors[0]}"]
+    return []
+
+
+def test_build_floor_lock_and_installed_version_agree():
     project = tomllib.loads((ROOT / "pyproject.toml").read_text())
-    pins = [spec for spec in project["dependency-groups"]["dev"] if spec.startswith("build==")]
-    assert len(pins) == 1
-    wanted = pins[0].removeprefix("build==")
-    lock = (ROOT / "uv.lock").read_text()
-    assert re.search(rf'^name = "build"\nversion = "{re.escape(wanted)}"$', lock, re.MULTILINE)
-    assert importlib.metadata.version("build") == wanted
+    packages = tomllib.loads((ROOT / "uv.lock").read_text())["package"]
+    dev = project["dependency-groups"]["dev"]
+    assert build_floor_problems(dev, packages) == []
+    [locked] = [package["version"] for package in packages if package["name"] == "build"]
+    assert importlib.metadata.version("build") == locked
+
+
+def test_a_lock_above_the_build_floor_passes_and_one_below_is_refused():
+    dev = ["pytest>=8.4.2", "build>=1.6.1"]
+    assert build_floor_problems(dev, [{"name": "build", "version": "1.6.1"}]) == []
+    assert build_floor_problems(dev, [{"name": "build", "version": "1.7.0"}]) == []
+    assert build_floor_problems(dev, [{"name": "build", "version": "1.6.0"}]) == [
+        "locked build 1.6.0 does not satisfy build>=1.6.1"
+    ]
 
 
 @pytest.mark.skipif(

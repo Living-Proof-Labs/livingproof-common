@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import tomllib
 
 from livingproof_common.versioning import PROVENANCE, read_provenance, display
 from test_versioning import git
@@ -123,6 +124,10 @@ def test_two_installed_consumers_keep_distinct_build_identity(tmp_path):
     installed = tmp_path / "installed"
     with zipfile.ZipFile(wheel) as archive:
         archive.extractall(installed)
+    # Consumers declare the library's own hatchling floor, so the offline build reuses the
+    # hatchling release the library build above resolved into the cache.
+    build_system = tomllib.loads((Path(__file__).parents[1] / "pyproject.toml").read_text())
+    [hatchling] = [r for r in build_system["build-system"]["requires"] if r.startswith("hatchling")]
     for number, name in enumerate(["fixture_root", "fixture_reporter"], start=5):
         root = tmp_path / name
         package = root / "src" / name
@@ -132,7 +137,7 @@ def test_two_installed_consumers_keep_distinct_build_identity(tmp_path):
         (package / "__init__.py").write_text(example.replace('"my-tool"', f'"{name}"'))
         (root / ".gitignore").write_text(f"src/{name}/{PROVENANCE}\n__pycache__/\ndist/\n")
         (root / "pyproject.toml").write_text(f'''[build-system]
-requires = ["hatchling==1.27.0", "livingproof-common @ {wheel.as_uri()}"]
+requires = ["{hatchling}", "livingproof-common @ {wheel.as_uri()}"]
 build-backend = "hatchling.build"
 [project]
 name = "{name}"
