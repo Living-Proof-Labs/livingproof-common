@@ -277,13 +277,14 @@ class TestSenderWorkflow(unittest.TestCase):
         self.assertEqual(conclusions, handoff.VERIFY_CONCLUSIONS)
 
     def test_the_shared_action_is_a_release_that_has_required_jobs(self):
-        # required-jobs arrived in collaboration-guidelines v9.19.0. An older pin ignores
-        # the input (with a warning) and keeps requiring a successful run.
+        # required-jobs is supported in Living-Proof-Labs/pypi-action from v1.0.0.
         tag = re.search(
-            r"dispatch-pypi@[0-9a-f]{40} # v(\d+)\.(\d+)\.(\d+)\s*$", self.TEXT, re.MULTILINE
+            r"Living-Proof-Labs/pypi-action/\.github/actions/dispatch-pypi@[0-9a-f]{40} # v(\d+)\.(\d+)\.(\d+)\s*$",
+            self.TEXT,
+            re.MULTILINE,
         )
         self.assertIsNotNone(tag)
-        self.assertGreaterEqual(tuple(map(int, tag.groups())), (9, 19, 0))
+        self.assertGreaterEqual(tuple(map(int, tag.groups())), (1, 0, 0))
 
 
 if __name__ == "__main__":
