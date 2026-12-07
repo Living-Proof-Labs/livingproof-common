@@ -22,7 +22,7 @@ jobs:
       (github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch')
     permissions:
       contents: read
-    uses: Living-Proof-Labs/collaboration-guidelines/.github/workflows/semantic-release-candidate.yml@v9.21.3
+    uses: Living-Proof-Labs/collaboration-guidelines/.github/workflows/semantic-release-candidate.yml@v9.21.4
     with:
       replay-tag: ${{ inputs.release_tag || '' }}
   verify:
@@ -151,7 +151,7 @@ jobs:
       needs.verify.result == 'success' && needs.documentation.result == 'success'
     permissions:
       contents: write
-    uses: Living-Proof-Labs/collaboration-guidelines/.github/workflows/semantic-release.yml@v9.21.3
+    uses: Living-Proof-Labs/collaboration-guidelines/.github/workflows/semantic-release.yml@v9.21.4
     with:
       draft-release: true
   release-python:
@@ -349,7 +349,7 @@ jobs:
           retention-days: 30
           if-no-files-found: error
       - name: Attach all assets, publish draft release, and verify public downloads
-        uses: Living-Proof-Labs/collaboration-guidelines/.github/actions/publish-draft-release@v9.21.3
+        uses: Living-Proof-Labs/collaboration-guidelines/.github/actions/publish-draft-release@v9.21.4
         with:
           tag: ${{ needs.release.outputs.git-tag }}
           asset-policy: strict

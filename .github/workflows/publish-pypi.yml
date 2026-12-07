@@ -67,7 +67,7 @@ jobs:
         with:
           version: '0.13.13'
       - name: Check staged metadata against the uploader runtime
-        uses: Living-Proof-Labs/collaboration-guidelines/.github/actions/check-pypi-metadata@d8192d8af6d671de422b9ea2ae0105ab43bf877f # v9.21.3
+        uses: Living-Proof-Labs/collaboration-guidelines/.github/actions/check-pypi-metadata@0c0132d30174ccdcb2af2eb07a71d713db85ff78 # v9.21.4
         with:
           packages-dir: pypi-dist/
       # The shared development image (compose service "tooling"), not the runner's Python: each
@@ -106,7 +106,7 @@ jobs:
           path: pypi-dist/
           merge-multiple: true
       - name: Recheck transferred bytes before publication
-        uses: Living-Proof-Labs/collaboration-guidelines/.github/actions/verify-pypi@d8192d8af6d671de422b9ea2ae0105ab43bf877f # v9.21.3
+        uses: Living-Proof-Labs/collaboration-guidelines/.github/actions/verify-pypi@0c0132d30174ccdcb2af2eb07a71d713db85ff78 # v9.21.4
         with:
           checksums: ${{ needs.prepare.outputs.checksums }}
       - name: Publish the tested bytes through Trusted Publishing
