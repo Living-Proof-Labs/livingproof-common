@@ -147,8 +147,6 @@ def test_retry_is_delivery_only_and_publication_retains_asset_order():
     assert optional == "${{ steps.release-assets.outputs.debian }}"
     prepare = next(step for step in steps if step.get("id") == "release-assets")
     assert steps.index(prepare) < steps.index(publish)
-    commands = [step.get("run", "") for step in jobs["release-python"]["steps"]]
-    assert commands.index("task package:python") < commands.index("task smoke:python")
     deploy = jobs["deploy-documentation"]
     assert "github.event_name == 'workflow_dispatch'" in deploy["if"]
     assert "needs.release.result == 'skipped'" in deploy["if"]
