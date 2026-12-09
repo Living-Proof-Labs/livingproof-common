@@ -3,6 +3,7 @@ import hashlib
 import io
 import json
 from pathlib import Path
+import subprocess
 import sys
 import tarfile
 import zipfile
@@ -127,3 +128,37 @@ def test_refuses_invalid_release_before_creating_artifact(incoming, tmp_path, ca
     with pytest.raises(ValueError):
         release_check.stage(directory, out, TAG, commit)
     assert not out.exists()
+
+
+
+@pytest.mark.parametrize("damage", [None, "unavailable", "dirty", "wrong-commit", "sdist-only"])
+def test_producer_rejects_unpublishable_provenance_before_release(incoming, damage):
+    directory, _, _, write_source = incoming
+    wheel = directory / WHEEL
+    record = release_check.wheel_provenance(wheel)
+    if damage == "sdist-only":
+        write_source({"identity": {}})
+    elif damage:
+        mutations = {
+            "unavailable": {"history": "unavailable", "state": "unknown", "commit": None,
+                            "distance": None, "base_version": None},
+            "dirty": {"state": "dirty"},
+            "wrong-commit": {"commit": "d" * 40},
+        }
+        record["identity"].update(mutations[damage])
+        with zipfile.ZipFile(wheel, "w") as archive:
+            archive.writestr(PROVENANCE, json.dumps(record))
+        write_source(record)
+
+    # Run the exact pre-upload entry point, independently of receiver metadata.
+    (directory / "release.json").unlink()
+    result = subprocess.run([sys.executable, str(ROOT / "tools/check_pypi_release.py"),
+                             "--verify-build", str(directory), TAG, COMMIT],
+                            capture_output=True, text=True)
+    if damage:
+        assert result.returncode != 0
+        error = ("Source provenance does not match" if damage == "sdist-only"
+                 else "Released wheel was not built from the exact clean stable tag")
+        assert error in result.stderr
+    else:
+        assert result.returncode == 0, result.stderr

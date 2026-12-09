@@ -53,13 +53,8 @@ jobs:
           fetch-depth: 0
           fetch-tags: true
           persist-credentials: false
-      - name: Trust the mounted checkout for subsequent Git commands
-        run: |
-          {
-            echo 'GIT_CONFIG_COUNT=1'
-            echo 'GIT_CONFIG_KEY_0=safe.directory'
-            echo "GIT_CONFIG_VALUE_0=$(pwd -P)"
-          } >> "$GITHUB_ENV"
+      - name: Trust the mounted checkout in a private job Git home
+        run: bash tools/setup_packaging_home.sh
       - name: Build and verify Python distributions
         id: package
         uses: Living-Proof-Labs/pypi-action/.github/actions/package-python@0b04d5f1df5ba15dd58831a35e4004f4e1dfe796 # v1.2.1
@@ -252,13 +247,8 @@ jobs:
           fetch-depth: 0
           fetch-tags: true
           persist-credentials: false
-      - name: Trust the mounted checkout for subsequent Git commands
-        run: |
-          {
-            echo 'GIT_CONFIG_COUNT=1'
-            echo 'GIT_CONFIG_KEY_0=safe.directory'
-            echo "GIT_CONFIG_VALUE_0=$(pwd -P)"
-          } >> "$GITHUB_ENV"
+      - name: Trust the mounted checkout in a private job Git home
+        run: bash tools/setup_packaging_home.sh
       - name: Require the tested version and exact release tag before packaging
         run: |
           set -euo pipefail
@@ -281,6 +271,7 @@ jobs:
           test "$BUILT_VERSION" = "$VERSION"
           test "$WHEEL" = "livingproof_common-${VERSION}-py3-none-any.whl"
           (cd dist && printf '%s  %s\n' "$DIGEST" "$WHEEL" | sha256sum --strict -c -)
+          python tools/check_pypi_release.py --verify-build dist "$RELEASE_TAG" "$GITHUB_SHA"
           bash tools/check_pypi_archives.sh dist "$VERSION"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         id: python-artifact

@@ -37,10 +37,20 @@ def released_wheel(directory, tag, version, commit):
             or assets["SHA256SUMS"]["digest"] != f"sha256:{digest(sums)}"
             or sums.read_text().splitlines().count(f"{actual}  {name}") != 1):
         raise ValueError("Published wheel digest does not match release and checksum manifest")
+    require_wheel_identity(wheel, version, commit)
+    return wheel
+
+
+def wheel_provenance(wheel):
     with zipfile.ZipFile(wheel) as archive:
         (member,) = [path for path in archive.namelist()
                      if path == "livingproof_common/_build_provenance.json"]
-        record = json.loads(archive.read(member))
+        return json.loads(archive.read(member))
+
+
+def require_wheel_identity(wheel, version, commit):
+    """Require the genuine stable identity, never a guessed or dirty source."""
+    record = wheel_provenance(wheel)
     identity = record["identity"]
     if not (record["distribution"] == "livingproof-common"
             and record["package_version"] == version
@@ -48,7 +58,7 @@ def released_wheel(directory, tag, version, commit):
             and identity["distance"] == 0 and identity["state"] == "clean"
             and identity["history"] == "tagged"):
         raise ValueError("Released wheel was not built from the exact clean stable tag")
-    return wheel
+    return record
 
 
 def manual_seal(html, version, wheel_version, commit, run, attempt, channel):
