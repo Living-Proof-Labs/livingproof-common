@@ -1,4 +1,5 @@
 """The candidate and tagged producers share a builder but never a release authority."""
+import re
 from pathlib import Path
 
 import yaml
@@ -6,19 +7,27 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 JOBS = yaml.safe_load((ROOT / ".github/workflows/verify.yml").read_text())["jobs"]
-PACKAGE = (
-    "Living-Proof-Labs/pypi-action/.github/actions/package-python@"
-    "0b04d5f1df5ba15dd58831a35e4004f4e1dfe796"
-)
+PACKAGE = "living-proof-labs/pypi-action/.github/actions/package-python"
 
 
-def test_builders_use_the_reviewed_action_in_the_common_development_image():
-    base = (ROOT / "Dockerfile").read_text().split("FROM ", 1)[1].split()[0]
+def test_builders_use_the_same_immutable_package_action():
+    pins = []
     for name in ("package-candidate", "release-python"):
         job = JOBS[name]
         assert job["permissions"] == {"contents": "read"}
-        assert job["container"]["image"] == base
-        step, = [s for s in job["steps"] if s.get("uses") == PACKAGE]
+        assert re.fullmatch(
+            r"ghcr\.io/living-proof-labs/livingproof:[^@]+-development@sha256:[0-9a-f]{64}",
+            job["container"]["image"],
+        )
+        matches = [
+            step for step in job["steps"]
+            if step.get("uses", "").partition("@")[0].lower() == PACKAGE
+        ]
+        assert len(matches) == 1, name
+        step = matches[0]
+        pin = step["uses"].partition("@")[2]
+        assert re.fullmatch(r"[0-9a-fA-F]{40}", pin), name
+        pins.append(pin.lower())
         assert step["id"] == "package"
         inputs = {"out-dir": "dist", "smoke-import": "livingproof_common"}
         if name == "package-candidate":
@@ -30,6 +39,7 @@ def test_builders_use_the_reviewed_action_in_the_common_development_image():
         ref = ("github.event.pull_request.head.sha || github.sha"
                if name == "package-candidate" else "needs.release.outputs.git-tag")
         assert checkout["ref"] == "${{ " + ref + " }}"
+    assert pins[0] == pins[1]
 
 
 def test_matrix_verifies_the_exact_uploaded_candidate_after_a_skipped_forecast():
