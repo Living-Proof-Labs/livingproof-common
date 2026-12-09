@@ -1,5 +1,6 @@
 """The candidate and tagged producers share a builder but never a release authority."""
 import re
+import subprocess
 from pathlib import Path
 
 import yaml
@@ -56,3 +57,17 @@ def test_matrix_verifies_the_exact_uploaded_candidate_after_a_skipped_forecast()
     assert download["with"]["artifact-ids"] == "${{ needs.package-candidate.outputs.artifact-id }}"
     assert "package-candidate" in JOBS["verification-gate"]["needs"]
     assert "package-candidate" not in JOBS["publish"]["needs"]
+
+def test_container_builds_trust_only_their_checkout_before_git_or_packaging(tmp_path):
+    workspace = tmp_path / "checkout"
+    workspace.mkdir()
+    for name in ("package-candidate", "release-python"):
+        steps = JOBS[name]["steps"]
+        assert steps[0]["uses"].startswith("actions/checkout@")
+        env_file = tmp_path / name
+        subprocess.run(["bash", "-eu", "-c", steps[1]["run"]], check=True, cwd=workspace,
+                       env={"GITHUB_ENV": str(env_file)})
+        assert env_file.read_text().splitlines() == [
+            "GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=safe.directory",
+            f"GIT_CONFIG_VALUE_0={workspace.resolve()}",
+        ]
