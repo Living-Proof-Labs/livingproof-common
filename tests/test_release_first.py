@@ -146,9 +146,11 @@ def test_the_deploy_steps_read_identity_only_through_the_release_bound_env():
         "livingproof_common-${MANUAL_VERSION}-py3-none-any.whl",
     ):
         assert term in download["run"], term
-    seal = next(s for s in deploy["steps"] if "manual_release.py seal" in s.get("run", ""))
-    assert 'seal "$MANUAL_VERSION" "$MANUAL_WHEEL_VERSION"' in seal["run"]
-    assert '"$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" release' in seal["run"]
+    build_step = next(s for s in deploy["steps"] if s.get("id") == "build-manual")
+    assert "build-manual@" in build_step["uses"]
+    assert build_step["with"]["version"] == "${{ env.MANUAL_VERSION }}"
+    assert build_step["with"]["release-tag"] == "${{ env.MANUAL_RELEASE_TAG }}"
+    assert build_step["with"]["source-commit"] == "${{ github.sha }}"
 
 
 STATUS_FUNCTIONS = ("!cancelled()", "always()", "failure()")
