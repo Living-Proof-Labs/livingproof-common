@@ -10,7 +10,7 @@ import textwrap
 from pathlib import Path
 
 WORKFLOW = Path(__file__).resolve().parents[1] / ".github/workflows/verify.yml"
-GATE_NEEDS = ["version", "verify", "documentation"]
+GATE_NEEDS = ["version", "package-candidate", "verify", "documentation"]
 # Post-merge release jobs and the warning-only Debian job sit outside the required gate.
 OUTSIDE_GATE = ["release", "release-python", "debian", "publish", "deploy-documentation"]
 

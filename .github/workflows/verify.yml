@@ -25,9 +25,54 @@ jobs:
     uses: Living-Proof-Labs/collaboration-guidelines/.github/workflows/semantic-release-candidate.yml@v9.21.4
     with:
       replay-tag: ${{ inputs.release_tag || '' }}
-  verify:
+  package-candidate:
     needs: version
     if: ${{ !cancelled() && (needs.version.result == 'success' || needs.version.result == 'skipped') }}
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    container:
+      image: ghcr.io/living-proof-labs/livingproof:2.9.4-development@sha256:3725bb06bbb0c888b87c4073d398985a60bf87131300f207b85d6bc740739be5
+      options: --user 0
+    defaults:
+      run:
+        shell: bash
+    env:
+      CANDIDATE_ARTIFACT: common-candidate-dist-${{ github.event.pull_request.head.sha || github.sha }}-${{ github.run_attempt }}
+    outputs:
+      artifact-name: ${{ steps.identity.outputs.artifact-name }}
+      version: ${{ steps.package.outputs.version }}
+      wheel-name: ${{ steps.package.outputs.wheel-name }}
+      wheel-sha256: ${{ steps.package.outputs.wheel-sha256 }}
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          fetch-tags: true
+          persist-credentials: false
+      - name: Build and verify Python distributions
+        id: package
+        uses: Living-Proof-Labs/pypi-action/.github/actions/package-python@0b04d5f1df5ba15dd58831a35e4004f4e1dfe796 # v1.2.1
+        with:
+          out-dir: dist
+          smoke-import: livingproof_common
+          version: ${{ needs.version.outputs.pep440-version }}
+      - id: identity
+        run: echo "artifact-name=$CANDIDATE_ARTIFACT" >> "$GITHUB_OUTPUT"
+      - name: Upload candidate distributions for in-run consumers
+        id: upload
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ${{ env.CANDIDATE_ARTIFACT }}
+          path: dist/
+          retention-days: 14
+          if-no-files-found: error
+  verify:
+    needs: [version, package-candidate]
+    if: ${{ !cancelled() && needs.package-candidate.result == 'success' && (needs.version.result == 'success' || needs.version.result == 'skipped') }}
     permissions:
       contents: read
     strategy:
@@ -124,11 +169,24 @@ jobs:
         env:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: echo "[Run and artifacts]($RUN_URL) — manual previews 14 days; raw library reports 30 days." >> "$GITHUB_STEP_SUMMARY"
-      - run: task package:python
-      - run: task smoke:python
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          artifact-ids: ${{ needs.package-candidate.outputs.artifact-id }}
+          path: dist
+          merge-multiple: true
+      - name: Verify candidate identity and smoke-test the exact wheel
+        env:
+          VERSION: ${{ needs.package-candidate.outputs.version }}
+          WHEEL: ${{ needs.package-candidate.outputs.wheel-name }}
+          DIGEST: ${{ needs.package-candidate.outputs.wheel-sha256 }}
+        run: |
+          (cd dist && sha256sum --strict -c SHA256SUMS && printf '%s  %s\n' "$DIGEST" "$WHEEL" | sha256sum --strict -c -)
+          task smoke:python
       # The PyPI receiver's archive check, natively on each architecture, against these archives.
       - name: Install each checkout archive separately in the shared image
-        run: bash tools/run_archive_check.sh dist 0.0.0
+        env:
+          VERSION: ${{ needs.package-candidate.outputs.version }}
+        run: bash tools/run_archive_check.sh dist "$VERSION"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: ${{ always() && hashFiles('dist/**') != '' }}
         with:
@@ -165,6 +223,12 @@ jobs:
       needs.release.outputs.git-tag == format('v{0}', needs.release.outputs.version) &&
       needs.release.outputs.commit == github.sha
     runs-on: ubuntu-24.04
+    container:
+      image: ghcr.io/living-proof-labs/livingproof:2.9.4-development@sha256:3725bb06bbb0c888b87c4073d398985a60bf87131300f207b85d6bc740739be5
+      options: --user 0
+    defaults:
+      run:
+        shell: bash
     permissions:
       contents: read
     timeout-minutes: 15
@@ -188,15 +252,22 @@ jobs:
           test "$RELEASE_TAG" = "v$VERSION"
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           test "$(git rev-parse --verify "refs/tags/${RELEASE_TAG}^{commit}")" = "$GITHUB_SHA"
-      - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e
+      - name: Build and verify Python distributions
+        id: package
+        uses: Living-Proof-Labs/pypi-action/.github/actions/package-python@0b04d5f1df5ba15dd58831a35e4004f4e1dfe796 # v1.2.1
         with:
-          version: '3.54.0'
-      - run: |
-          echo "LOCAL_UID=$(id -u)" >> "$GITHUB_ENV"
-          echo "LOCAL_GID=$(id -g)" >> "$GITHUB_ENV"
-      - run: task setup
-      - run: task package:python
-      - run: task smoke:python
+          out-dir: dist
+          smoke-import: livingproof_common
+      - name: Check tagged wheel identity and exercise the installed release
+        env:
+          BUILT_VERSION: ${{ steps.package.outputs.version }}
+          WHEEL: ${{ steps.package.outputs.wheel-name }}
+          DIGEST: ${{ steps.package.outputs.wheel-sha256 }}
+        run: |
+          test "$BUILT_VERSION" = "$VERSION"
+          test "$WHEEL" = "livingproof_common-${VERSION}-py3-none-any.whl"
+          (cd dist && printf '%s  %s\n' "$DIGEST" "$WHEEL" | sha256sum --strict -c -)
+          bash tools/check_pypi_archives.sh dist "$VERSION"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         id: python-artifact
         with:
@@ -210,7 +281,7 @@ jobs:
   debian:
     # This optional smoke job has its own deadline. A failure cannot time out
     # the required Verify jobs or make an otherwise successful workflow fail.
-    needs: [verify, release, release-python]
+    needs: [verify, package-candidate, release, release-python]
     if: >-
       !cancelled() && needs.verify.result == 'success' &&
       ((github.event_name == 'push' && github.ref == 'refs/heads/main' &&
@@ -231,7 +302,7 @@ jobs:
       attempt: ${{ github.run_attempt }}
       sha256: ${{ steps.debian-smoke.outputs.sha256 }}
     env:
-      VERSION: ${{ needs.release.outputs.version || '0.0.0' }}
+      VERSION: ${{ github.event_name == 'push' && needs.release.outputs.version || needs.package-candidate.outputs.version }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -427,7 +498,7 @@ jobs:
     # Only the skips listed per event in ALLOWED_SKIPS pass; every other job must succeed.
     # Adding a verification job to this workflow requires adding it to `needs` here.
     if: always()
-    needs: [version, verify, documentation]
+    needs: [version, package-candidate, verify, documentation]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions: {}

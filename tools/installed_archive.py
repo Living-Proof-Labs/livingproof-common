@@ -21,7 +21,7 @@ def check(version):
     import importlib.metadata as metadata
 
     import livingproof_common
-    from livingproof_common.versioning import display
+    from livingproof_common.versioning import Consumer, current_version, display
 
     installed = metadata.version("livingproof-common")
     if installed != version:
@@ -31,6 +31,9 @@ def check(version):
     )
     assert shown == version, shown
     module = require_inside(livingproof_common.__file__, sys.prefix)
+    assert not metadata.distribution("livingproof-common").entry_points
+    _, recorded_version, source = current_version(Consumer("livingproof-common", module.parent))
+    assert (recorded_version, source) == (version, "recorded-build"), (recorded_version, source)
     print(f"installed livingproof-common {installed} from {module}")
 
 

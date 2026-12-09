@@ -91,6 +91,38 @@ def test_debian_wall_clock_is_independent_of_required_verification():
     assert upload["if"] == "steps.debian-smoke.outcome == 'success'"
 
 
+def test_debian_consumes_the_selected_python_build_version():
+    job = yaml.safe_load(WORKFLOW.read_text())["jobs"]["debian"]
+    assert "package-candidate" in job["needs"]
+    assert job["env"]["VERSION"] == (
+        "${{ github.event_name == 'push' && needs.release.outputs.version "
+        "|| needs.package-candidate.outputs.version }}"
+    )
+
+
+def test_forecast_version_is_accepted_only_for_debian_modes(tmp_path):
+    import zipfile
+
+    version = "1.1.3.dev3170000000004840479030900000000000000000001"
+    dist = tmp_path / "dist"
+    dist.mkdir()
+    wheel = dist / f"livingproof_common-{version}-py3-none-any.whl"
+    with zipfile.ZipFile(wheel, "w") as archive:
+        archive.writestr(f"livingproof_common-{version}.dist-info/METADATA", "Name: livingproof-common")
+    (tmp_path / "LICENSE").write_text("test")
+    (dist / f"livingproof_common-{version}.tar.gz").touch()
+    env = {**os.environ, "VERSION": version}
+    command = [sys.executable, str(ROOT / "tools/package.py")]
+    for mode in ("debian", "include-debian"):
+        subprocess.run([*command, mode], cwd=tmp_path, env=env, check=True)
+    deb = dist / f"python3-livingproof-common_{version}_all.deb"
+    assert subprocess.check_output(["dpkg-deb", "-f", deb, "Version"], text=True).strip() == version
+    assert deb.name in manifest_names(dist)
+    for mode in ("python", "release-assets"):
+        result = subprocess.run([*command, mode], cwd=tmp_path, env=env, capture_output=True)
+        assert result.returncode and b"Unexpected VERSION" in result.stderr
+
+
 def test_debian_smoke_uses_exact_candidate_version(tmp_path):
     docker = tmp_path / "docker"
     docker.write_text("#!/bin/sh\nprintf '%s\\n' \"$@\" >> calls\n")
