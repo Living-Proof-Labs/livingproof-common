@@ -281,7 +281,7 @@ jobs:
   debian:
     # This optional smoke job has its own deadline. A failure cannot time out
     # the required Verify jobs or make an otherwise successful workflow fail.
-    needs: [verify, release, release-python]
+    needs: [verify, package-candidate, release, release-python]
     if: >-
       !cancelled() && needs.verify.result == 'success' &&
       ((github.event_name == 'push' && github.ref == 'refs/heads/main' &&
@@ -302,7 +302,7 @@ jobs:
       attempt: ${{ github.run_attempt }}
       sha256: ${{ steps.debian-smoke.outputs.sha256 }}
     env:
-      VERSION: ${{ needs.release.outputs.version || '0.0.0' }}
+      VERSION: ${{ github.event_name == 'push' && needs.release.outputs.version || needs.package-candidate.outputs.version }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:

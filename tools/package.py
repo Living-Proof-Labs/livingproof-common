@@ -96,8 +96,10 @@ def seal_release(out, wheel, source, debian):
 def main():
     (mode,) = sys.argv[1:]
     version = os.environ.get("VERSION", "0.0.0")
-    if not re.fullmatch(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)", version):
-        raise SystemExit("Expected VERSION=X.Y.Z for release package metadata")
+    stable = r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)"
+    pattern = stable + r"(?:\.dev[0-9]+)?" if mode in {"debian", "include-debian"} else stable
+    if not re.fullmatch(pattern, version):
+        raise SystemExit(f"Unexpected VERSION for {mode}: {version}")
     out = Path("dist")
     wheel = out / f"livingproof_common-{version}-py3-none-any.whl"
     source = out / f"livingproof_common-{version}.tar.gz"
