@@ -1,11 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-"""collaboration-guidelines bumps move every consumer pin together and keep the release interface.
+"""Keep the legacy release suite coherent and the Renovate preset independent.
 
-Proposed by Vera in the capability-verifier#72 review (guidelines bump checklist items 2, 3 and 6),
-adapted for this repository. Offline: the shared release interface is recorded here and checked
-against the workflow call when this repo has one. When a guidelines release changes
-`semantic-release.yml` inputs or outputs, update SHARED_RELEASE_* in the same PR, after reading
-the diff. LIVINGPROOF_NETWORK=1 also compares them with the pinned tag.
+The Guidelines v10 release removed both reusable release workflows. Test the
+whole v9 release interface, not the unrelated version of the Roots preset.
+LIVINGPROOF_NETWORK=1 also compares interfaces with the pinned release.
 """
 
 from __future__ import annotations
@@ -25,7 +23,15 @@ USES = re.compile(
     rf"(?P<file>[\w.-]+\.ya?ml)@(?P<ref>\S+)\s*$",
     re.MULTILINE,
 )
-PRESET = re.compile(rf"^github>{REPO}:renovate-preset#(?P<ref>.+)$")
+SAME_REPO = re.compile(rf"^(?:(?:github|local)>)?{re.escape(REPO)}(?=[:#]|//|$)", re.I)
+PRESET = re.compile(rf"github>{re.escape(REPO)}:renovate-batching/roots#(?P<ref>{TAG})")
+PUBLISH_ACTION = re.compile(
+    rf"^[ \t]+(?:- )?uses:[ \t]*{re.escape(REPO)}/\.github/actions/"
+    rf"publish-draft-release@(?P<ref>\S+)\s*$",
+    re.MULTILINE,
+)
+LEGACY_MAJOR = "v9."
+LEGACY_MAX_VERSION = "<10.0.0"
 SHARED_RELEASE_INPUTS = {"dry-run", "draft-release", "expected-version", "expected-commit"}
 SHARED_RELEASE_OUTPUTS = {
     "draft-created",
@@ -85,16 +91,31 @@ def guideline_calls(text: str | None = None) -> dict[str, re.Match[str]]:
     return calls
 
 
-def preset_refs(config: dict | None = None) -> list[str]:
-    config = config or json.loads((ROOT / "renovate.json").read_text())
-    return [m.group("ref") for m in map(PRESET.match, config.get("extends", [])) if m]
+def preset_ref(config: dict | None = None) -> str:
+    if config is None:
+        config = json.loads((ROOT / "renovate.json").read_text())
+    refs = [ref for ref in config.get("extends", []) if SAME_REPO.match(ref)]
+    assert len(refs) == 1, "expected exactly one Guidelines preset"
+    match = PRESET.fullmatch(refs[0])
+    assert match, "expected Roots preset at a stable Guidelines tag"
+    return match.group("ref")
 
 
-def pinned_versions(text: str | None = None, config: dict | None = None) -> set[str]:
-    refs = set(preset_refs(config))
-    if text is not None or workflow_path() is not None:
-        refs |= {match.group("ref") for match in guideline_calls(text).values()}
-    return refs
+def release_ref(text: str | None = None) -> str:
+    if text is None:
+        text = (ROOT / ".github/workflows/verify.yml").read_text()
+    calls = guideline_calls(text)
+    assert set(calls) == {"version", "release"}
+    assert len(list(USES.finditer(text))) == 2
+    assert {m.group("file") for m in calls.values()} == set(INTERFACES)
+    publishers = list(PUBLISH_ACTION.finditer(text))
+    assert len(publishers) == 1, "expected exactly one legacy publish-draft-release action"
+    (publisher,) = publishers
+    refs = {m.group("ref") for m in (*calls.values(), publisher)}
+    assert len(refs) == 1, "the legacy release workflow suite must use one pinned tag"
+    (ref,) = refs
+    assert re.fullmatch(TAG, ref) and ref.startswith(LEGACY_MAJOR), "expected stable Guidelines v9"
+    return ref
 
 
 def _job_block(text: str, job: str) -> str:
@@ -127,27 +148,45 @@ def _workflow_call_keys(shared: str, section: str) -> set[str]:
     return set(re.findall(r"^      ([A-Za-z0-9_-]+):", found.group(1), re.MULTILINE))
 
 
-def test_every_guidelines_pin_is_a_full_release_tag():
-    refs = pinned_versions()
-    assert refs, "expected a Renovate preset pin and/or a release workflow call"
-    for ref in refs:
-        assert re.fullmatch(TAG, ref), f"{ref} is not a full vX.Y.Z release tag"
+def test_release_suite_and_renovate_preset_can_use_independent_pins():
+    assert preset_ref() != release_ref()
+    known = f"github>{REPO}:renovate-batching/roots#v10.0.11"
+    assert preset_ref({"extends": [known]}) == "v10.0.11"
+    for invalid in (known.replace("roots", "consumers"), known.replace("v10.0.11", "main"),
+                    known.replace("v10.0.11", "v010.0.11"), known + "\n"):
+        with pytest.raises(AssertionError, match="expected Roots preset"):
+            preset_ref({"extends": [invalid]})
+    alias = f"github>{REPO.lower()}//renovate-preset#v9.21.4"
+    for refs in ([known, known], [known, alias]):
+        with pytest.raises(AssertionError, match="exactly one"):
+            preset_ref({"extends": refs})
 
 
-def test_workflow_call_and_renovate_preset_name_one_guidelines_release():
-    # A partial bump (one pin moved, the other left behind) fails here.
-    # Repos that only pin the preset still need exactly one release tag.
-    assert len(pinned_versions()) == 1, sorted(pinned_versions())
+def test_renovate_only_limits_legacy_workflow_and_action_updates():
+    config = json.loads((ROOT / "renovate.json").read_text())
+    (rule,) = config["packageRules"]
+    assert {key: value for key, value in rule.items() if key != "description"} == {
+        "matchManagers": ["github-actions"],
+        "matchPackageNames": [REPO],
+        "matchFileNames": [".github/workflows/verify.yml"],
+        "allowedVersions": LEGACY_MAX_VERSION,
+    }
 
 
-@pytest.mark.skipif(
-    workflow_path() is None, reason="this repository has no guidelines workflow call"
-)
-def test_mismatched_pins_are_reported():
-    text = workflow_path().read_text()
-    mutated = USES.sub(lambda m: m.group(0).replace(m.group("ref"), "v2.2.0", 1), text, count=1)
-    assert len(pinned_versions(text)) == 1
-    assert len(pinned_versions(mutated)) == 2
+def test_legacy_release_suite_rejects_partial_and_incompatible_upgrades():
+    text = (ROOT / ".github/workflows/verify.yml").read_text()
+    ref = release_ref(text)
+    outdated = text.replace(f"@{ref}", "@v10.0.11", 1)
+    with pytest.raises(AssertionError, match="one pinned tag"):
+        release_ref(outdated)
+    moved = text.replace(f"@{ref}", "@v10.0.11")
+    with pytest.raises(AssertionError, match="stable Guidelines v9"):
+        release_ref(moved)
+    companion = PUBLISH_ACTION.sub(
+        lambda m: m.group(0).replace(f"@{ref}", "@v9.21.3"), text
+    )
+    with pytest.raises(AssertionError, match="one pinned tag"):
+        release_ref(companion)
 
 
 @pytest.mark.skipif(
@@ -189,8 +228,7 @@ def test_an_unknown_release_output_is_reported():
     workflow_path() is None, reason="this repository has no guidelines workflow call"
 )
 def test_recorded_interface_matches_the_pinned_shared_workflow():
-    refs = {match.group("ref") for match in guideline_calls().values()}
-    (ref,) = refs
+    ref = release_ref()
     for filename, (inputs, outputs, _scope) in INTERFACES.items():
         url = f"https://raw.githubusercontent.com/{REPO}/{ref}/.github/workflows/{filename}"
         with urllib.request.urlopen(url, timeout=30) as response:
