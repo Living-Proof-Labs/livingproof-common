@@ -16,11 +16,11 @@
   },
   "packageRules": [
     {
-      "description": "Keep the legacy release workflows and companion action on Guidelines v9 until Common migrates their interface. The Roots preset can keep updating.",
+      "description": ["Guidelines v9.22.0 removed the legacy release workflows. Limit their pins and the companion action until Common migrates; the Roots preset can keep updating."],
       "matchManagers": ["github-actions"],
       "matchPackageNames": ["Living-Proof-Labs/collaboration-guidelines"],
       "matchFileNames": [".github/workflows/verify.yml"],
-      "allowedVersions": "<10.0.0"
+      "allowedVersions": "<9.22.0"
     }
   ]
 }
