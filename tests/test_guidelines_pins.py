@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """Keep the legacy release suite coherent and the Renovate preset independent.
 
-The Guidelines v10 release removed both reusable release workflows. Test the
-whole v9 release interface, not the unrelated version of the Roots preset.
+Guidelines v9.22.0 removed both reusable release workflows. Test the legacy
+release interface independently from the Roots preset.
 LIVINGPROOF_NETWORK=1 also compares interfaces with the pinned release.
 """
 
@@ -30,8 +30,8 @@ PUBLISH_ACTION = re.compile(
     rf"publish-draft-release@(?P<ref>\S+)\s*$",
     re.MULTILINE,
 )
-LEGACY_MAJOR = "v9."
-LEGACY_MAX_VERSION = "<10.0.0"
+LEGACY_FIRST_UNAVAILABLE = (9, 22, 0)
+LEGACY_MAX_VERSION = "<" + ".".join(map(str, LEGACY_FIRST_UNAVAILABLE))
 SHARED_RELEASE_INPUTS = {"dry-run", "draft-release", "expected-version", "expected-commit"}
 SHARED_RELEASE_OUTPUTS = {
     "draft-created",
@@ -114,7 +114,11 @@ def release_ref(text: str | None = None) -> str:
     refs = {m.group("ref") for m in (*calls.values(), publisher)}
     assert len(refs) == 1, "the legacy release workflow suite must use one pinned tag"
     (ref,) = refs
-    assert re.fullmatch(TAG, ref) and ref.startswith(LEGACY_MAJOR), "expected stable Guidelines v9"
+    assert re.fullmatch(TAG, ref), "expected stable Guidelines v9 before v9.22.0"
+    version = tuple(map(int, ref[1:].split(".")))
+    assert (9, 0, 0) <= version < LEGACY_FIRST_UNAVAILABLE, (
+        "expected stable Guidelines v9 before v9.22.0"
+    )
     return ref
 
 
@@ -152,8 +156,12 @@ def test_release_suite_and_renovate_preset_can_use_independent_pins():
     assert preset_ref() != release_ref()
     known = f"github>{REPO}:renovate-batching/roots#v10.0.11"
     assert preset_ref({"extends": [known]}) == "v10.0.11"
-    for invalid in (known.replace("roots", "consumers"), known.replace("v10.0.11", "main"),
-                    known.replace("v10.0.11", "v010.0.11"), known + "\n"):
+    for invalid in (
+        known.replace("roots", "consumers"),
+        known.replace("v10.0.11", "main"),
+        known.replace("v10.0.11", "v010.0.11"),
+        known + "\n",
+    ):
         with pytest.raises(AssertionError, match="expected Roots preset"):
             preset_ref({"extends": [invalid]})
     alias = f"github>{REPO.lower()}//renovate-preset#v9.21.4"
@@ -179,14 +187,22 @@ def test_legacy_release_suite_rejects_partial_and_incompatible_upgrades():
     outdated = text.replace(f"@{ref}", "@v10.0.11", 1)
     with pytest.raises(AssertionError, match="one pinned tag"):
         release_ref(outdated)
-    moved = text.replace(f"@{ref}", "@v10.0.11")
-    with pytest.raises(AssertionError, match="stable Guidelines v9"):
-        release_ref(moved)
-    companion = PUBLISH_ACTION.sub(
-        lambda m: m.group(0).replace(f"@{ref}", "@v9.21.3"), text
-    )
+    companion = PUBLISH_ACTION.sub(lambda m: m.group(0).replace(f"@{ref}", "@v9.21.3"), text)
     with pytest.raises(AssertionError, match="one pinned tag"):
         release_ref(companion)
+
+
+@pytest.mark.parametrize(
+    ("ref", "supported"), [("v9.21.5", True), ("v9.22.0", False), ("v10.0.11", False)]
+)
+def test_legacy_release_suite_version_boundary(ref, supported):
+    text = (ROOT / ".github/workflows/verify.yml").read_text()
+    moved = text.replace(f"@{release_ref(text)}", f"@{ref}")
+    if supported:
+        assert release_ref(moved) == ref
+    else:
+        with pytest.raises(AssertionError, match=r"before v9\.22\.0"):
+            release_ref(moved)
 
 
 @pytest.mark.skipif(
