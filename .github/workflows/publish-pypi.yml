@@ -65,7 +65,7 @@ jobs:
           python tools/check_pypi_release.py "$RUNNER_TEMP/common-release" pypi-dist
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
         with:
-          version: '0.13.13'
+          version: '0.13.15'
       - name: Check staged metadata against the uploader runtime
         uses: Living-Proof-Labs/pypi-action/.github/actions/check-pypi-metadata@308f1e5f4990069a4646dcc663a07b7f84f59241 # v1.3.0
         with:
