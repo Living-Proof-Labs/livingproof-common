@@ -33,7 +33,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     container:
-      image: ghcr.io/living-proof-labs/livingproof:13.0.1-development@sha256:a59a5def06106c9429df77c3b14fc16e78f6d0c37d874cc2b7e856f169a579c2
+      image: ghcr.io/living-proof-labs/livingproof:16.0.1-development@sha256:55c5e6f776cddebd66cce9fae5af7d3d7cd613050a716f1ea03f6162d580b697
       options: --user 0
     defaults:
       run:
@@ -226,7 +226,7 @@ jobs:
       needs.release.outputs.commit == github.sha
     runs-on: ubuntu-24.04
     container:
-      image: ghcr.io/living-proof-labs/livingproof:13.0.1-development@sha256:a59a5def06106c9429df77c3b14fc16e78f6d0c37d874cc2b7e856f169a579c2
+      image: ghcr.io/living-proof-labs/livingproof:16.0.1-development@sha256:55c5e6f776cddebd66cce9fae5af7d3d7cd613050a716f1ea03f6162d580b697
       options: --user 0
     defaults:
       run:
