@@ -661,6 +661,29 @@ jobs:
             digest=$(sha256sum "$path/artifact.tar")
             test "${digest%% *}" = "$EXPECTED_TAR"
           done
+      - name: Extract the verified release manual
+        if: success()
+        env:
+          NAME_READBACK: ${{ steps.pages-name-first.outcome == 'success' && steps.pages-name-first.outputs.download-path || steps.pages-name-retry.outputs.download-path }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/release-manual"
+          tar -xf "$NAME_READBACK/artifact.tar" -C "$RUNNER_TEMP/release-manual"
+          test -f "$RUNNER_TEMP/release-manual/index.html"
+      - name: Assemble the release manual with open PR previews
+        if: success()
+        uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/publish-pr-previews@c7b79cc828e2a4745c448ab765589e02f8d8a821 # v2.1.1
+        with:
+          main-dir: ${{ runner.temp }}/release-manual
+          preview-workflow: manual.yml
+          output-dir: ${{ runner.temp }}/combined-site
+      - name: Upload the manual and previews
+        if: success()
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          name: github-pages-previews
+          path: ${{ runner.temp }}/combined-site
+          include-hidden-files: true
       - name: Require current main before deploying this run's artifact
         id: guard
         env:
