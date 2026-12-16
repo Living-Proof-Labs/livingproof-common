@@ -555,10 +555,11 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: read
+      actions: read
       pages: write
       id-token: write
     concurrency:
-      group: common-pages
+      group: repository-manual-pages
       cancel-in-progress: false
     environment:
       name: github-pages
