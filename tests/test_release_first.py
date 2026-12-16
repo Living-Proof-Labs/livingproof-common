@@ -187,7 +187,8 @@ def test_the_release_path_still_stops_after_a_real_failure():
 
 def test_manual_and_pr_preview_workflows_pin_v2_4_1():
     pin = "e242d29088af7929955361d6ac57ba33aa2de589"
-    manual = yaml.safe_load((WORKFLOWS / "manual.yml").read_text())
+    workflows = WORKFLOW.parent
+    manual = yaml.safe_load((workflows / "manual.yml").read_text())
     assert f"build-manual@{pin}" in manual["jobs"]["manual"]["steps"][-1]["uses"]
 
     deploy = jobs()["deploy-documentation"]
@@ -198,7 +199,7 @@ def test_manual_and_pr_preview_workflows_pin_v2_4_1():
     assert not any("upload-pages-artifact@" in s.get("uses", "") for s in deploy["steps"])
     assert "steps.assemble.outputs.published == 'true'" in deploy["steps"][-1]["if"]
 
-    previews = yaml.safe_load((WORKFLOWS / "manual-previews.yml").read_text())
+    previews = yaml.safe_load((workflows / "manual-previews.yml").read_text())
     preview_steps = previews["jobs"]["deploy-docs"]["steps"]
     rel = next(s for s in preview_steps if s.get("id") == "release")
     assert rel["uses"].endswith(f"resolve-latest-release@{pin}")
