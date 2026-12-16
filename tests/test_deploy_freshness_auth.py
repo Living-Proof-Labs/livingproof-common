@@ -262,6 +262,7 @@ def test_repository_workflows_authenticate_every_main_freshness_read():
     job = document["jobs"]["deploy-documentation"]
     assert job["permissions"] == {
         "contents": "read",
+        "actions": "read",
         "pages": "write",
         "id-token": "write",
     }
@@ -419,7 +420,7 @@ def test_any_other_guard_failure_still_fails_and_never_allows_a_deploy(
 
 def test_the_guard_runs_inside_the_pages_lock_and_gates_the_only_deploy():
     job = _deploy_job()
-    assert job["concurrency"] == {"group": "common-pages", "cancel-in-progress": False}
+    assert job["concurrency"] == {"group": "repository-manual-pages", "cancel-in-progress": False}
     steps = job["steps"]
     guard, deploy = steps[-2], steps[-1]
     assert guard["id"] == "guard"
