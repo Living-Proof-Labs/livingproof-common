@@ -672,19 +672,13 @@ jobs:
           tar -xf "$NAME_READBACK/artifact.tar" -C "$RUNNER_TEMP/release-manual"
           test -f "$RUNNER_TEMP/release-manual/index.html"
       - name: Assemble the release manual with open PR previews
+        id: assemble
         if: success()
-        uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/publish-pr-previews@66e94a1c7d6c0baef0d7e52b4ec2034412286531 # v2.4.0
+        uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/publish-pr-previews@e242d29088af7929955361d6ac57ba33aa2de589 # v2.4.1
         with:
           main-dir: ${{ runner.temp }}/release-manual
           preview-workflow: manual.yml
           output-dir: ${{ runner.temp }}/combined-site
-      - name: Upload the manual and previews
-        if: success()
-        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
-        with:
-          name: github-pages-previews
-          path: ${{ runner.temp }}/combined-site
-          include-hidden-files: true
       - name: Require current main before deploying this run's artifact
         id: guard
         env:
@@ -713,7 +707,5 @@ jobs:
           fi
       - name: Deploy verified manual
         id: deployment
-        if: success() && steps.guard.outputs.deploy-state == 'current'
+        if: success() && steps.guard.outputs.deploy-state == 'current' && steps.assemble.outputs.published == 'true'
         uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e
-        with:
-          artifact_name: github-pages-previews

@@ -183,3 +183,27 @@ def test_the_release_path_still_stops_after_a_real_failure():
     assert "needs.verify.result == 'success'" in all_jobs["release"]["if"]
     assert "needs.documentation.result == 'success'" in all_jobs["release"]["if"]
     assert "needs.release.result == 'success'" in all_jobs["publish"]["if"]
+
+
+def test_manual_and_pr_preview_workflows_pin_v2_4_1():
+    pin = "e242d29088af7929955361d6ac57ba33aa2de589"
+    manual = yaml.safe_load((WORKFLOWS / "manual.yml").read_text())
+    assert f"build-manual@{pin}" in manual["jobs"]["manual"]["steps"][-1]["uses"]
+
+    deploy = jobs()["deploy-documentation"]
+    build_step = next(s for s in deploy["steps"] if s.get("id") == "build-manual")
+    assert build_step["uses"].endswith(f"build-manual@{pin}")
+    assemble = next(s for s in deploy["steps"] if s.get("id") == "assemble")
+    assert assemble["uses"].endswith(f"publish-pr-previews@{pin}")
+    assert not any("upload-pages-artifact@" in s.get("uses", "") for s in deploy["steps"])
+    assert "steps.assemble.outputs.published == 'true'" in deploy["steps"][-1]["if"]
+
+    previews = yaml.safe_load((WORKFLOWS / "manual-previews.yml").read_text())
+    preview_steps = previews["jobs"]["deploy-docs"]["steps"]
+    rel = next(s for s in preview_steps if s.get("id") == "release")
+    assert rel["uses"].endswith(f"resolve-latest-release@{pin}")
+    prev_assemble = next(s for s in preview_steps if s.get("id") == "assemble")
+    assert prev_assemble["uses"].endswith(f"publish-pr-previews@{pin}")
+    assert prev_assemble["with"]["allow-missing-release-bundle"] == "true"
+    assert not any("upload-pages-artifact@" in s.get("uses", "") for s in preview_steps)
+    assert preview_steps[-1]["if"] == "steps.assemble.outputs.published == 'true'"
