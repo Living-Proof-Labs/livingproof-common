@@ -716,4 +716,4 @@ jobs:
         if: success() && steps.guard.outputs.deploy-state == 'current'
         uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e
         with:
-          artifact_name: ${{ steps.build-manual.outputs.artifact-name }}
+          artifact_name: github-pages-previews
