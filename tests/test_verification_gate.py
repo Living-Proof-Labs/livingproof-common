@@ -11,8 +11,15 @@ from pathlib import Path
 
 WORKFLOW = Path(__file__).resolve().parents[1] / ".github/workflows/verify.yml"
 GATE_NEEDS = ["version", "package-candidate", "verify", "documentation"]
-# Post-merge release jobs and the warning-only Debian job sit outside the required gate.
-OUTSIDE_GATE = ["release", "release-python", "debian", "publish", "deploy-documentation"]
+# Post-merge release jobs and optional clean-image smoke jobs sit outside the required gate.
+OUTSIDE_GATE = [
+    "release",
+    "release-python",
+    "smoke-python",
+    "debian",
+    "publish",
+    "deploy-documentation",
+]
 
 
 def _text():
@@ -87,3 +94,16 @@ def test_gate_passes_only_on_complete_success():
                 assert (_run_gate(results, event).returncode == 0) is expect_ok, (event, job, bad)
     assert _run_gate({}, "pull_request").returncode != 0
     assert _run_gate({j: "success" for j in GATE_NEEDS}, "issue_comment").returncode != 0
+
+
+def test_clean_python_smoke_is_optional_and_outside_required_verify():
+    import yaml
+
+    jobs = yaml.safe_load(_text())["jobs"]
+    smoke_job = jobs["smoke-python"]
+    assert smoke_job["continue-on-error"] is True
+    assert "smoke-python" not in jobs["verification-gate"]["needs"]
+    assert "smoke-python" not in jobs["release"]["needs"]
+    for step in jobs["verify"]["steps"]:
+        assert "task smoke:python" not in step.get("run", "")
+

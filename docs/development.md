@@ -19,12 +19,12 @@ task package
 task smoke
 ```
 
-`task setup` builds the pinned development image and synchronizes the committed
-lock. Other host tasks reuse that image and named dependency volumes. If Task is
-not on the saved environment PATH, that is a bootstrap gap, not a requirement to
-install Python. Do not bypass TLS or modify firewall/credentials to repair builds.
-Inside the development container, run `task -t Taskfile.runtime.yml verify`.
-It reuses the same Dockerfile and never requires nested Docker.
+`task setup` pulls the pinned shared development image and synchronizes the committed
+lock into the shared development volume. Other host tasks reuse that image and
+volume. If Task is not on the saved environment PATH, that is a bootstrap gap, not a
+requirement to install Python. Do not bypass TLS or modify firewall/credentials to
+repair builds. Inside the development container, run `task -t Taskfile.runtime.yml verify`.
+It runs inside the same shared development image and never requires nested Docker.
 
 Serve `artifacts/docs/html/` over HTTP for generated API/Task reference and
 `artifacts/coverage/index.html` for software coverage. Tests write
@@ -35,10 +35,14 @@ Linux amd64 and arm64 are CI targets; macOS/Windows host behavior is unverified.
 
 `VERSION=1.0.0 task package` builds a wheel, source distribution, and optional
 `python3-livingproof-common_1.0.0_all.deb` candidate. Run `VERSION=1.0.0 task smoke`
-to check installed packages and include Debian in SHA256SUMS only after both
-Debian install checks pass. The required Python-only commands are
-`task package:python` and `task smoke:python`. CI warns on Debian failures and
-releases the verified Python files without the Debian package.
+to check installed packages in clean upstream containers and include Debian in
+`SHA256SUMS` only after both Debian install checks pass. `task package:python`
+builds the required Python files, and `tools/run_archive_check.sh` installs and
+checks each archive inside the shared development image. `task smoke:python` and
+`task smoke:debian` run as optional clean-image checks outside the required
+Repository verification gate; CI treats clean-image smoke failures as non-blocking
+and releases the verified Python files even if the optional Debian package is
+unavailable.
 VERSION controls package metadata only; build identity still describes the
 actual checkout. There is no
 executable or runtime application container. See [PyPI publication](pypi-publication.md) for the

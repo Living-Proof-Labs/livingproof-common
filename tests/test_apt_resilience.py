@@ -243,8 +243,9 @@ def test_clean_install_smoke_installs_through_the_resilient_script():
     assert 'sh /apt-install.sh "$2"' in smoke
     assert '/packages/python3-livingproof-common_${version}_all.deb' in smoke
     assert not re.search(r"apt-get\s+(-\S+\s+)*(update|install)", smoke), smoke
-    # Both distributions are still installed from the built packages.
-    assert "for image in debian:12-slim ubuntu:24.04; do" in smoke
+    # Both distributions are still installed from the built packages using pinned digests.
+    assert re.search(r"debian:12-slim@sha256:[0-9a-f]{64}", smoke)
+    assert re.search(r"ubuntu:24\.04@sha256:[0-9a-f]{64}", smoke)
 
 
 def test_the_copied_script_matches_its_capability_report_source_header():

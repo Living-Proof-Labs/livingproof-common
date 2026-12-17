@@ -3,9 +3,9 @@
 version: '3'
 tasks:
   setup:
-    desc: Build the development container and install locked dependencies
+    desc: Install locked dependencies inside the shared development container
     cmds:
-      - docker compose run --build --rm tooling task -t Taskfile.runtime.yml setup
+      - docker compose run --rm tooling task -t Taskfile.runtime.yml setup
   check:
     desc: Check library code inside the development container
     cmds:
@@ -38,7 +38,7 @@ tasks:
       - task: smoke:python
       - task: smoke:debian
   smoke:python:
-    desc: Smoke-test the required wheel in a clean Python container
+    desc: Smoke-test the candidate wheel in an optional clean Python container
     platforms: [linux]
     cmds:
       - sh tools/smoke.sh python
@@ -55,7 +55,7 @@ tasks:
   docs:test:
     desc: Exercise the manual inside the documentation browser container
     cmds:
-      - docker compose run --build --rm documentation task -t Taskfile.runtime.yml docs:setup
+      - docker compose run --rm documentation task -t Taskfile.runtime.yml docs:setup
       - docker compose run --rm documentation task -t Taskfile.runtime.yml docs:test
   reports:
     desc: Validate and summarize scenario outcomes in the development container

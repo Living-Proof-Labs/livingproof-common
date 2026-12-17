@@ -216,6 +216,16 @@ def test_debian_failure_cannot_stop_required_python_publication_or_docs():
     assert yaml.safe_load(WORKFLOW.read_text())["jobs"]["debian"]["continue-on-error"] is True
 
 
+def test_clean_python_smoke_failure_cannot_stop_required_publication_or_gate():
+    results = simulate("push", failing=("smoke-python",))
+    assert results["smoke-python"] == "failure"
+    assert path(results) == dict.fromkeys(RELEASE_PATH, "success")
+    assert results["verification-gate"] == "success"
+    assert (
+        yaml.safe_load(WORKFLOW.read_text())["jobs"]["smoke-python"]["continue-on-error"] is True
+    )
+
+
 def test_pull_requests_and_the_merge_queue_never_release_or_deploy():
     for event in ("pull_request", "merge_group"):
         results = simulate(event)
