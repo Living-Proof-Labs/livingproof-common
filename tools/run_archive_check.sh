@@ -9,4 +9,4 @@ cd "$root"
 dist=$(realpath --relative-to="$root" "$1")
 case "$dist" in ..*) echo "Distribution directory must be inside the checkout" >&2; exit 1;; esac
 LOCAL_UID=$(id -u) LOCAL_GID=$(id -g) \
-  docker compose run --build --rm tooling bash tools/check_pypi_archives.sh "$dist" "$2"
+  docker compose run --rm tooling bash tools/check_pypi_archives.sh "$dist" "$2"

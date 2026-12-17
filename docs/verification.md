@@ -30,9 +30,11 @@ task docs:test
 ```
 
 Inside the prepared environment, use `task -t Taskfile.runtime.yml` for the same
-task names. Browser setup is separate: `task -t Taskfile.runtime.yml docs:setup`
-installs the locked test dependency and matching Chromium. The repository's
-`documentation-test` Docker target supplies browser system libraries for CI.
+task names. Browser checks run in the `documentation` compose service using the
+pinned shared `browser-development` image, which provides Playwright Chromium and
+browser system libraries without downloading a browser at build or test time.
+`task -t Taskfile.runtime.yml docs:setup` installs only the locked browser test
+dependencies (`--no-install-project --group docs-test`).
 
 Download `common-manual-ubuntu-24.04-<attempt>-<version>` from the candidate workflow run;
 previews,

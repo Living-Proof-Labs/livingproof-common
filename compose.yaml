@@ -1,11 +1,14 @@
+# SPDX-License-Identifier: Apache-2.0
 services:
   tooling:
-    build:
-      context: .
-      target: development
+    image: ghcr.io/living-proof-labs/livingproof:17.0.22-development@sha256:c6b74eebfa797d2323bf007b18d1d6c64814a650fe4558015a718b1f75ec59d1
     user: "${LOCAL_UID:-1000}:${LOCAL_GID:-1000}"
     working_dir: /workspace/common
     environment:
+      UV_PROJECT_ENVIRONMENT: /opt/livingproof-dev/common-venv
+      UV_CACHE_DIR: /opt/livingproof-dev/common-cache
+      UV_PYTHON_DOWNLOADS: never
+      PATH: "/opt/livingproof-dev/common-venv/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
       GITHUB_RUN_ID: "${GITHUB_RUN_ID:-}"
       GITHUB_RUN_ATTEMPT: "${GITHUB_RUN_ATTEMPT:-}"
       MANUAL_VERSION: "${MANUAL_VERSION:-}"
@@ -15,18 +18,18 @@ services:
       REPORTING_FAILURE_FIXTURE: "${REPORTING_FAILURE_FIXTURE:-0}"
     volumes:
       - .:/workspace/common
-      - common-venv:/opt/common-venv
-      - common-cache:/opt/common-cache
+      - common-dev:/opt/livingproof-dev
   documentation:
-    extends: tooling
-    build:
-      context: .
-      target: documentation-test
+    image: ghcr.io/living-proof-labs/browser-development:1.0.0@sha256:aa708cf799bdf204b32305d888f8880992f13428ea51bdca03fa06126070ccb4
+    user: "${LOCAL_UID:-1000}:${LOCAL_GID:-1000}"
+    working_dir: /workspace/common
     environment:
-      PLAYWRIGHT_BROWSERS_PATH: /opt/common-browsers
+      HOME: /tmp
+      UV_PROJECT_ENVIRONMENT: /workspace/common/artifacts/.docs-venv
+      UV_CACHE_DIR: /tmp/common-docs-cache
+      UV_PYTHON_DOWNLOADS: never
+      PATH: "/workspace/common/artifacts/.docs-venv/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
     volumes:
-      - common-browsers:/opt/common-browsers
+      - .:/workspace/common
 volumes:
-  common-browsers:
-  common-venv:
-  common-cache:
+  common-dev:

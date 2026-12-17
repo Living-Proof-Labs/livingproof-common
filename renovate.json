@@ -6,14 +6,27 @@
   ],
   "enabledManagers": [
     "github-actions",
-    "dockerfile",
     "docker-compose",
     "pep621",
-    "renovate-config"
+    "renovate-config",
+    "custom.regex"
   ],
   "lockFileMaintenance": {
     "enabled": false
   },
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Keep clean-OS smoke image tags and digests current in tools/smoke.sh.",
+      "managerFilePatterns": [
+        "/^tools\\/smoke\\.sh$/"
+      ],
+      "matchStrings": [
+        "(?<depName>[a-z0-9./_-]+):(?<currentValue>[a-zA-Z0-9._-]+)@(?<currentDigest>sha256:[0-9a-f]{64})"
+      ],
+      "datasourceTemplate": "docker"
+    }
+  ],
   "packageRules": [
     {
       "description": ["Guidelines v9.22.0 removed the legacy release workflows. Limit their pins and the companion action until Common migrates; the Roots preset can keep updating."],

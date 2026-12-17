@@ -33,7 +33,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     container:
-      image: ghcr.io/living-proof-labs/livingproof:17.0.21-development@sha256:07b7edf7d32ec595058a1e9d1f031fb6079d30ff540b9fa966170fb91fac1c18
+      image: ghcr.io/living-proof-labs/livingproof:17.0.22-development@sha256:c6b74eebfa797d2323bf007b18d1d6c64814a650fe4558015a718b1f75ec59d1
       options: --user 0
     defaults:
       run:
@@ -176,14 +176,12 @@ jobs:
           artifact-ids: ${{ needs.package-candidate.outputs.artifact-id }}
           path: dist
           merge-multiple: true
-      - name: Verify candidate identity and smoke-test the exact wheel
+      - name: Verify candidate wheel checksums
         env:
-          VERSION: ${{ needs.package-candidate.outputs.version }}
           WHEEL: ${{ needs.package-candidate.outputs.wheel-name }}
           DIGEST: ${{ needs.package-candidate.outputs.wheel-sha256 }}
         run: |
           (cd dist && sha256sum --strict -c SHA256SUMS && printf '%s  %s\n' "$DIGEST" "$WHEEL" | sha256sum --strict -c -)
-          task smoke:python
       # The PyPI receiver's archive check, natively on each architecture, against these archives.
       - name: Install each checkout archive separately in the shared image
         env:
@@ -226,7 +224,7 @@ jobs:
       needs.release.outputs.commit == github.sha
     runs-on: ubuntu-24.04
     container:
-      image: ghcr.io/living-proof-labs/livingproof:17.0.21-development@sha256:07b7edf7d32ec595058a1e9d1f031fb6079d30ff540b9fa966170fb91fac1c18
+      image: ghcr.io/living-proof-labs/livingproof:17.0.22-development@sha256:c6b74eebfa797d2323bf007b18d1d6c64814a650fe4558015a718b1f75ec59d1
       options: --user 0
     defaults:
       run:
@@ -284,6 +282,41 @@ jobs:
             dist/SHA256SUMS
           retention-days: 30
           if-no-files-found: error
+  smoke-python:
+    # Clean-image wheel install check may pull python:3.12-slim-bookworm from Docker Hub;
+    # keep it non-blocking so upstream registry outages do not fail verify or releases.
+    needs: [package-candidate]
+    if: ${{ !cancelled() && needs.package-candidate.result == 'success' }}
+    continue-on-error: true
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    env:
+      VERSION: ${{ needs.package-candidate.outputs.version }}
+      WHEEL: ${{ needs.package-candidate.outputs.wheel-name }}
+      DIGEST: ${{ needs.package-candidate.outputs.wheel-sha256 }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e
+        with:
+          version: '3.54.0'
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          artifact-ids: ${{ needs.package-candidate.outputs.artifact-id }}
+          path: dist
+          merge-multiple: true
+      - name: Smoke-test the candidate wheel in clean Python
+        run: |
+          (cd dist && sha256sum --strict -c SHA256SUMS && printf '%s  %s\n' "$DIGEST" "$WHEEL" | sha256sum --strict -c -)
+          task smoke:python
   debian:
     # This optional smoke job has its own deadline. A failure cannot time out
     # the required Verify jobs or make an otherwise successful workflow fail.

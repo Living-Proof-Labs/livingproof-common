@@ -43,10 +43,9 @@ tasks:
     cmds:
       - uv run --locked --no-sync python tools/package.py include-debian
   docs:setup:
-    desc: Install locked browser test tools and Chromium in the documentation environment
+    desc: Install locked browser test tools without installing the library or downloading Chromium
     cmds:
-      - uv sync --locked --group docs-test --no-python-downloads
-      - uv run --locked --no-sync playwright install chromium
+      - uv sync --locked --no-install-project --group docs-test --no-python-downloads
   docs:test:
     desc: Exercise manual navigation, search, themes and links under the Pages path
     cmds:
