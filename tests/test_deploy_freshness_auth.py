@@ -273,7 +273,9 @@ def test_repository_workflows_authenticate_every_main_freshness_read():
     assert guard["env"]["CANDIDATE"] == "${{ github.sha }}"
     assert "gh api repos/Living-Proof-Labs/livingproof-common/git/ref/heads/main" in guard["run"]
     assert "urlopen" not in guard["run"]
-    assert steps[-1]["uses"].startswith("actions/deploy-pages@")
+    assert steps[-1]["uses"].startswith(
+        "Living-Proof-Labs/living-proof-labs.github.io/.github/actions/deploy-pages@"
+    )
 
 
 def test_removing_the_workflow_token_from_the_real_step_fails():
@@ -424,7 +426,8 @@ def test_the_guard_runs_inside_the_pages_lock_and_gates_the_only_deploy():
     steps = job["steps"]
     guard, deploy = steps[-2], steps[-1]
     assert guard["id"] == "guard"
-    assert deploy["uses"].startswith("actions/deploy-pages@")
+    shared_deploy = "Living-Proof-Labs/living-proof-labs.github.io/.github/actions/deploy-pages@"
+    assert deploy["uses"].startswith(shared_deploy)
     # Only a "current" verdict deploys; a stale or missing verdict skips the step.
     assert re.findall(r"steps\.guard\.outputs\.deploy-state == '(\w+)'", deploy["if"]) == [
         "current"
@@ -434,8 +437,13 @@ def test_the_guard_runs_inside_the_pages_lock_and_gates_the_only_deploy():
         (name, step)
         for name, other in yaml.safe_load((WORKFLOWS / "verify.yml").read_text())["jobs"].items()
         for step in other.get("steps", [])
-        if str(step.get("uses", "")).startswith("actions/deploy-pages@")
+        if str(step.get("uses", "")).startswith(shared_deploy)
     ]
+    assert not any(
+        str(step.get("uses", "")).startswith("actions/deploy-pages@")
+        for other in yaml.safe_load((WORKFLOWS / "verify.yml").read_text())["jobs"].values()
+        for step in other.get("steps", [])
+    )
     assert [name for name, _ in deployers] == ["deploy-documentation"]
 
 
