@@ -9,6 +9,7 @@ pull requests and the workflow_dispatch replay still plan a version.
 """
 
 import json
+import re
 from pathlib import Path
 
 import yaml
@@ -185,26 +186,30 @@ def test_the_release_path_still_stops_after_a_real_failure():
     assert "needs.release.result == 'success'" in all_jobs["publish"]["if"]
 
 
-def test_manual_and_pr_preview_workflows_pin_v2_4_1():
-    pin = "e242d29088af7929955361d6ac57ba33aa2de589"
+def test_manual_and_pr_preview_workflows_share_an_immutable_publisher_pin():
+    publisher = "Living-Proof-Labs/living-proof-labs.github.io/.github/actions/"
     workflows = WORKFLOW.parent
     manual = yaml.safe_load((workflows / "manual.yml").read_text())
-    assert f"build-manual@{pin}" in manual["jobs"]["manual"]["steps"][-1]["uses"]
+    preview_builder = manual["jobs"]["manual"]["steps"][-1]["uses"]
+    prefix = f"{publisher}build-manual@"
+    assert preview_builder.startswith(prefix)
+    pin = preview_builder.removeprefix(prefix)
+    assert re.fullmatch(r"[0-9a-f]{40}", pin)
 
     deploy = jobs()["deploy-documentation"]
     build_step = next(s for s in deploy["steps"] if s.get("id") == "build-manual")
-    assert build_step["uses"].endswith(f"build-manual@{pin}")
+    assert build_step["uses"] == f"{publisher}build-manual@{pin}"
     assemble = next(s for s in deploy["steps"] if s.get("id") == "assemble")
-    assert assemble["uses"].endswith(f"publish-pr-previews@{pin}")
+    assert assemble["uses"] == f"{publisher}publish-pr-previews@{pin}"
     assert not any("upload-pages-artifact@" in s.get("uses", "") for s in deploy["steps"])
     assert "steps.assemble.outputs.published == 'true'" in deploy["steps"][-1]["if"]
 
     previews = yaml.safe_load((workflows / "manual-previews.yml").read_text())
     preview_steps = previews["jobs"]["deploy-docs"]["steps"]
     rel = next(s for s in preview_steps if s.get("id") == "release")
-    assert rel["uses"].endswith(f"resolve-latest-release@{pin}")
+    assert rel["uses"] == f"{publisher}resolve-latest-release@{pin}"
     prev_assemble = next(s for s in preview_steps if s.get("id") == "assemble")
-    assert prev_assemble["uses"].endswith(f"publish-pr-previews@{pin}")
+    assert prev_assemble["uses"] == f"{publisher}publish-pr-previews@{pin}"
     assert prev_assemble["with"]["allow-missing-release-bundle"] == "true"
     assert not any("upload-pages-artifact@" in s.get("uses", "") for s in preview_steps)
     assert preview_steps[-1]["if"] == "steps.assemble.outputs.published == 'true'"
