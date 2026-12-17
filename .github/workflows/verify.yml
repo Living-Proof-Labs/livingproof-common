@@ -33,7 +33,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     container:
-      image: ghcr.io/living-proof-labs/livingproof:17.0.15-development@sha256:36d30513f688da614da2586e76846e1636caf6f1babc68a812e6990c98839275
+      image: ghcr.io/living-proof-labs/livingproof:17.0.21-development@sha256:07b7edf7d32ec595058a1e9d1f031fb6079d30ff540b9fa966170fb91fac1c18
       options: --user 0
     defaults:
       run:
@@ -57,7 +57,7 @@ jobs:
         run: bash tools/setup_packaging_home.sh
       - name: Build and verify Python distributions
         id: package
-        uses: Living-Proof-Labs/pypi-action/.github/actions/package-python@a92829a08e6735a6688ff2af3ee660262f918e7f # v1.3.3
+        uses: Living-Proof-Labs/pypi-action/.github/actions/package-python@51a2e3fc429949b665b2ba92b8b35376ac63d2e6 # v1.3.6
         with:
           out-dir: dist
           smoke-import: livingproof_common
@@ -226,7 +226,7 @@ jobs:
       needs.release.outputs.commit == github.sha
     runs-on: ubuntu-24.04
     container:
-      image: ghcr.io/living-proof-labs/livingproof:17.0.15-development@sha256:36d30513f688da614da2586e76846e1636caf6f1babc68a812e6990c98839275
+      image: ghcr.io/living-proof-labs/livingproof:17.0.21-development@sha256:07b7edf7d32ec595058a1e9d1f031fb6079d30ff540b9fa966170fb91fac1c18
       options: --user 0
     defaults:
       run:
@@ -259,7 +259,7 @@ jobs:
           test "$(git rev-parse --verify "refs/tags/${RELEASE_TAG}^{commit}")" = "$GITHUB_SHA"
       - name: Build and verify Python distributions
         id: package
-        uses: Living-Proof-Labs/pypi-action/.github/actions/package-python@a92829a08e6735a6688ff2af3ee660262f918e7f # v1.3.3
+        uses: Living-Proof-Labs/pypi-action/.github/actions/package-python@51a2e3fc429949b665b2ba92b8b35376ac63d2e6 # v1.3.6
         with:
           out-dir: dist
           smoke-import: livingproof_common
@@ -597,7 +597,7 @@ jobs:
           gh release download "$MANUAL_RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --dir artifacts/released-wheel \
             --pattern "livingproof_common-${MANUAL_VERSION}-py3-none-any.whl" --pattern SHA256SUMS
       - id: build-manual
-        uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/build-manual@e242d29088af7929955361d6ac57ba33aa2de589 # v2.4.1
+        uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/build-manual@28e3b26caf4690e05a90e909455437ac64a7778e # v2.4.2
         with:
           mode: release
           version: ${{ env.MANUAL_VERSION }}
@@ -674,7 +674,7 @@ jobs:
       - name: Assemble the release manual with open PR previews
         id: assemble
         if: success()
-        uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/publish-pr-previews@e242d29088af7929955361d6ac57ba33aa2de589 # v2.4.1
+        uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/publish-pr-previews@28e3b26caf4690e05a90e909455437ac64a7778e # v2.4.2
         with:
           main-dir: ${{ runner.temp }}/release-manual
           preview-workflow: manual.yml
