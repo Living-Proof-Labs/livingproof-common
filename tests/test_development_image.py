@@ -43,7 +43,14 @@ def test_no_dockerfile_and_shared_pinned_compose_images():
     assert re.fullmatch(BROWSER_IMAGE_RE, documentation["image"])
     assert documentation["user"] == "${LOCAL_UID:-1000}:${LOCAL_GID:-1000}"
     assert documentation["working_dir"] == "/workspace/common"
+    assert documentation["environment"]["HOME"] == "/tmp"
+    assert (
+        documentation["environment"]["UV_PROJECT_ENVIRONMENT"]
+        == "/workspace/common/artifacts/.docs-venv"
+    )
+    assert documentation["environment"]["UV_CACHE_DIR"] == "/tmp/common-docs-cache"
     assert documentation["environment"]["UV_PYTHON_DOWNLOADS"] == "never"
+    assert "/workspace/common/artifacts/.docs-venv/bin:" in documentation["environment"]["PATH"]
     assert "PLAYWRIGHT_BROWSERS_PATH" not in documentation["environment"]
     assert ".:/workspace/common" in documentation["volumes"]
 
