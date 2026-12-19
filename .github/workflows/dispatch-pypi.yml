@@ -60,7 +60,7 @@ jobs:
       # dispatches when the jobs named here succeeded in that exact attempt. Cancelled and
       # skipped runs never do. tools/pypi_handoff.py REQUIRED_JOBS names the same jobs, and the
       # receiver (publish-pypi.yml) checks them again.
-      - uses: Living-Proof-Labs/pypi-action/.github/actions/dispatch-pypi@05d96174b42b707b5e91c8b29236ac537de8d587 # v1.3.13
+      - uses: Living-Proof-Labs/pypi-action/.github/actions/dispatch-pypi@723ec09471c7441482bdee2f7c71c99fed4253d0 # v1.3.14
         with:
           tag: ${{ needs.identify.outputs.tag }}
           source-sha: ${{ github.event.workflow_run.head_sha }}
