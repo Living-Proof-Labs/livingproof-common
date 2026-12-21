@@ -80,7 +80,8 @@ def test_devcontainer_taskfiles_and_lock_match_shared_images():
 
     lock = tomllib.loads((ROOT / "uv.lock").read_text())
     [playwright] = [pkg for pkg in lock["package"] if pkg["name"] == "playwright"]
-    assert playwright["version"] == "1.66.0"
+    # Match the Python driver to the revision bundled in browser-development.
+    assert playwright["version"] == "1.66.1"
 
     smoke = (ROOT / "tools/smoke.sh").read_text()
     assert re.search(r"python:3\.12-slim-bookworm@sha256:[0-9a-f]{64}", smoke)
