@@ -5,7 +5,7 @@ probe='from importlib.metadata import distribution; from pathlib import Path; im
 version=${VERSION:-0.0.0}
 case "${1:-}" in
   python)
-    docker run --rm --network=none -v "$PWD/dist:/packages:ro" python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64 sh -ec 'pip install --no-index "$2" && python -c "$1"' sh "$probe" "/packages/livingproof_common-${version}-py3-none-any.whl"
+    docker run --rm --network=none -v "$PWD/dist:/packages:ro" python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2 sh -ec 'pip install --no-index "$2" && python -c "$1"' sh "$probe" "/packages/livingproof_common-${version}-py3-none-any.whl"
     ;;
   debian)
     # tools/apt-install.sh (from livingproof-capability-report #187) falls back to another
