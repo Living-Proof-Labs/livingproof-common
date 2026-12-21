@@ -33,7 +33,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     container:
-      image: ghcr.io/living-proof-labs/livingproof:17.8.6-development@sha256:4dc49bf8930e105ab7c5f32a4bf4e4b596d05e92194d038beaf1bd00aa398efa
+      image: ghcr.io/living-proof-labs/livingproof:17.8.10-development@sha256:37962a7b6f1739485e0ef283c1676cbd76c47300ef4f211b1b48315281547e2a
       options: --user 0
     defaults:
       run:
@@ -57,7 +57,7 @@ jobs:
         run: bash tools/setup_packaging_home.sh
       - name: Build and verify Python distributions
         id: package
-        uses: Living-Proof-Labs/pypi-action/.github/actions/package-python@6fe21cb4a5387c9083b8188104621afc1f9952d1 # v1.3.17
+        uses: Living-Proof-Labs/pypi-action/.github/actions/package-python@e9bda870d3dea32bcee35e7677e515fab953d920 # v1.3.18
         with:
           out-dir: dist
           smoke-import: livingproof_common
@@ -224,7 +224,7 @@ jobs:
       needs.release.outputs.commit == github.sha
     runs-on: ubuntu-24.04
     container:
-      image: ghcr.io/living-proof-labs/livingproof:17.8.6-development@sha256:4dc49bf8930e105ab7c5f32a4bf4e4b596d05e92194d038beaf1bd00aa398efa
+      image: ghcr.io/living-proof-labs/livingproof:17.8.10-development@sha256:37962a7b6f1739485e0ef283c1676cbd76c47300ef4f211b1b48315281547e2a
       options: --user 0
     defaults:
       run:
@@ -257,7 +257,7 @@ jobs:
           test "$(git rev-parse --verify "refs/tags/${RELEASE_TAG}^{commit}")" = "$GITHUB_SHA"
       - name: Build and verify Python distributions
         id: package
-        uses: Living-Proof-Labs/pypi-action/.github/actions/package-python@6fe21cb4a5387c9083b8188104621afc1f9952d1 # v1.3.17
+        uses: Living-Proof-Labs/pypi-action/.github/actions/package-python@e9bda870d3dea32bcee35e7677e515fab953d920 # v1.3.18
         with:
           out-dir: dist
           smoke-import: livingproof_common
