@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 services:
   tooling:
-    image: ghcr.io/living-proof-labs/livingproof:17.8.10-development@sha256:37962a7b6f1739485e0ef283c1676cbd76c47300ef4f211b1b48315281547e2a
+    image: ghcr.io/living-proof-labs/livingproof:17.9.4-development@sha256:25859b29d0e850d62fe737c9dd3ea8d9f447c5ad67b7c20208127696ec3c2905
     user: "${LOCAL_UID:-1000}:${LOCAL_GID:-1000}"
     working_dir: /workspace/common
     environment:
@@ -20,7 +20,7 @@ services:
       - .:/workspace/common
       - common-dev:/opt/livingproof-dev
   documentation:
-    image: ghcr.io/living-proof-labs/browser-development:1.0.2@sha256:b1e44b22428f05864417893a7cd887f7aaa8f7e6422c3fc2cee9f9617023c343
+    image: ghcr.io/living-proof-labs/browser-development:1.0.3@sha256:0eac858b6dc0cfeb6217e2337e079aa5dfd0d0e285c55e566a3c46cf87acecbc
     user: "${LOCAL_UID:-1000}:${LOCAL_GID:-1000}"
     working_dir: /workspace/common
     environment:
