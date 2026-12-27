@@ -33,7 +33,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     container:
-      image: ghcr.io/living-proof-labs/livingproof:17.9.15-development@sha256:9dfd9d440a578dfffd7efabb4c9b92cab8c236af553f175cdfeb6e98595ba66b
+      image: ghcr.io/living-proof-labs/livingproof:17.9.17-development@sha256:4d950d33dff71af19d09ed32bf475474a6bd99db9060d103126cd741a7e670b2
       options: --user 0
     defaults:
       run:
@@ -224,7 +224,7 @@ jobs:
       needs.release.outputs.commit == github.sha
     runs-on: ubuntu-24.04
     container:
-      image: ghcr.io/living-proof-labs/livingproof:17.9.15-development@sha256:9dfd9d440a578dfffd7efabb4c9b92cab8c236af553f175cdfeb6e98595ba66b
+      image: ghcr.io/living-proof-labs/livingproof:17.9.17-development@sha256:4d950d33dff71af19d09ed32bf475474a6bd99db9060d103126cd741a7e670b2
       options: --user 0
     defaults:
       run:
@@ -630,7 +630,7 @@ jobs:
           gh release download "$MANUAL_RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --dir artifacts/released-wheel \
             --pattern "livingproof_common-${MANUAL_VERSION}-py3-none-any.whl" --pattern SHA256SUMS
       - id: build-manual
-        uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/build-manual@706cbb547971a96ad7423bf88f48a6564dc874a8 # v2.9.4
+        uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/build-manual@519c77a7574705a0e33cf7d784a337514b6ddb02 # v2.9.5
         with:
           mode: release
           version: ${{ env.MANUAL_VERSION }}
@@ -707,7 +707,7 @@ jobs:
       - name: Assemble the release manual with open PR previews
         id: assemble
         if: success()
-        uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/publish-pr-previews@706cbb547971a96ad7423bf88f48a6564dc874a8 # v2.9.4
+        uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/publish-pr-previews@519c77a7574705a0e33cf7d784a337514b6ddb02 # v2.9.5
         with:
           main-dir: ${{ runner.temp }}/release-manual
           preview-workflow: manual.yml
@@ -742,6 +742,6 @@ jobs:
       - name: Deploy verified manual
         id: deployment
         if: success() && steps.guard.outputs.deploy-state == 'current' && steps.assemble.outputs.published == 'true'
-        uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/deploy-pages@706cbb547971a96ad7423bf88f48a6564dc874a8 # v2.9.4
+        uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/deploy-pages@519c77a7574705a0e33cf7d784a337514b6ddb02 # v2.9.5
         with:
           artifact_name: github-pages-${{ github.run_attempt }}
