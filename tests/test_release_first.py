@@ -210,6 +210,7 @@ def test_manual_and_pr_preview_workflows_share_an_immutable_publisher_pin():
     assert rel["uses"] == f"{publisher}resolve-latest-release@{pin}"
     prev_assemble = next(s for s in preview_steps if s.get("id") == "assemble")
     assert prev_assemble["uses"] == f"{publisher}publish-pr-previews@{pin}"
-    assert prev_assemble["with"]["allow-missing-release-bundle"] == "true"
+    assert prev_assemble["with"]["main-dir"] == "artifacts/manual/html"
+    assert "release-workflow" not in prev_assemble["with"]
     assert not any("upload-pages-artifact@" in s.get("uses", "") for s in preview_steps)
-    assert preview_steps[-1]["if"] == "steps.assemble.outputs.published == 'true'"
+    assert "steps.assemble.outputs.published == 'true'" in preview_steps[-1]["if"]
